@@ -1,0 +1,410 @@
+version: "3"
+
+dotenv: [".env"]
+
+vars:
+  PY: "uv run"
+  COMPOSE: "docker compose"
+  ENV: '{{.ENV | default "dev"}}'
+  AWS_REGION: '{{.AWS_REGION | default "us-east-1"}}'
+  FLOCI_PORT: '{{.FLOCI_PORT | default "4566"}}'
+  FLOCI_ENDPOINT: "http://localhost:{{.FLOCI_PORT}}"
+  ECR_PUSH_REGISTRY: "000000000000.dkr.ecr.{{.AWS_REGION}}.localhost:{{.FLOCI_PORT}}"
+  EKS_NODE: "floci-aws-eks-shop"
+  TF_DIR: "infra/terraform/local"
+  ARGOCD_CHART_VERSION: "10.20.6"
+  LAB_URL_SUFFIX: "localhost:8088"
+  GITEA_REMOTE: "http://gitops:gitops-admin1@gitea.{{.LAB_URL_SUFFIX}}/gitops/shop.git"
+  IMAGES: "orders inventory payments cuj"
+  # Image tag = the commit it was built from. Override with TAG=... on the command line.
+  TAG:
+    sh: git rev-parse --short HEAD 2>/dev/null || echo dev
+  KUSTOMIZE_DIRS: >-
+    infra/k8s/bootstrap
+    infra/k8s/gitops
+    infra/k8s/observability
+    infra/k8s/apps/overlays/dev
+    infra/k8s/apps/overlays/prod
+
+env:
+  KUBECONFIG: "{{.ROOT_DIR}}/.kube/config"
+  AWS_ACCESS_KEY_ID: test
+  AWS_SECRET_ACCESS_KEY: test
+  AWS_DEFAULT_REGION: "{{.AWS_REGION}}"
+  TF_VAR_floci_endpoint: "{{.FLOCI_ENDPOINT}}"
+
+silent: true
+
+tasks:
+  default:
+    desc: List available tasks
+    cmds:
+      - task --list-all
+
+  # ── Development ──────────────────────────────────────────────────────────────
+  env:create:
+    desc: Create the virtualenv and install every workspace member (uv)
+    cmds:
+      - uv sync
+
+  proto:gen:
+    desc: Regenerate the gRPC stubs in libs/contracts from proto/
+    cmds:
+      - >-
+        {{.PY}} python -m grpc_tools.protoc -I proto
+        --python_out=libs/contracts/src --pyi_out=libs/contracts/src --grpc_python_out=libs/contracts/src
+        $(find proto -name '*.proto')
+
+  proto:check:
+    desc: Fail if the committed stubs are stale (CI gate)
+    cmds:
+      - task: proto:gen
+      - git diff --exit-code -- libs/contracts || { echo "stubs are stale - run 'task proto:gen' and commit" >&2; exit 1; }
+
+  check:linter:
+    desc: ruff lint + format check
+    cmds:
+      - "{{.PY}} ruff check ."
+      - "{{.PY}} ruff format --check ."
+
+  check:types:
+    desc: Static type checking (pyright)
+    cmds:
+      - "{{.PY}} pyright"
+
+  check:deadcode:
+    desc: Dead-code detection (vulture)
+    cmds:
+      - "{{.PY}} vulture"
+
+  check:architecture:
+    desc: DDD layering + service-independence contracts (import-linter)
+    cmds:
+      - "{{.PY}} lint-imports"
+
+  check:kustomize:
+    desc: Render every kustomization (no cluster needed)
+    cmds:
+      - for: { var: KUSTOMIZE_DIRS }
+        cmd: 'echo "kustomize build {{.ITEM}}" && kustomize build "{{.ITEM}}" >/dev/null'
+
+  check:terraform:
+    desc: Format-check and validate the Terraform (no cluster needed)
+    cmds:
+      - terraform fmt -check -recursive infra/terraform
+      - terraform -chdir={{.TF_DIR}} init -backend=false -input=false >/dev/null
+      - terraform -chdir={{.TF_DIR}} validate
+
+  check:manifests:
+    desc: Kustomize + Terraform validation
+    cmds:
+      - task: check:kustomize
+      - task: check:terraform
+
+  check:quality:
+    desc: Full code gate - lint, types, dead code, tests with coverage >= 97%
+    cmds:
+      - task: check:linter
+      - task: check:types
+      - task: check:deadcode
+      - task: test:coverage
+
+  check:all:
+    desc: Everything CI runs - quality, architecture, stubs, manifests
+    cmds:
+      - task: check:quality
+      - task: check:architecture
+      - task: check:manifests
+
+  fix:linter:
+    desc: Auto-fix lint issues and format
+    cmds:
+      - "{{.PY}} ruff check --fix ."
+      - "{{.PY}} ruff format ."
+
+  test:unit:
+    desc: Run the test suite (no Docker, no network)
+    cmds:
+      - "{{.PY}} pytest {{.CLI_ARGS}}"
+
+  test:coverage:
+    desc: Run the test suite with the coverage gate (>= 97%)
+    cmds:
+      - "{{.PY}} pytest --cov --cov-report=term-missing:skip-covered"
+
+  test:cuj:
+    desc: "Critical user journeys against a live environment (ENV=dev|prod): the release gate"
+    cmds:
+      # Runs in the target namespace with the deployed prober's own image: same code, same
+      # network path as production traffic, and no port-forward to babysit.
+      - |
+        set -euo pipefail
+        ns=shop-{{.ENV}}
+        image=$(kubectl -n "$ns" get deploy cuj-prober -o jsonpath='{.spec.template.spec.containers[0].image}')
+        kubectl -n "$ns" delete pod cuj-gate --ignore-not-found --wait >/dev/null
+        kubectl -n "$ns" run cuj-gate --image="$image" --restart=Never --rm -i --quiet \
+          --env=ORDERS_TARGET=dns:///orders:50051 --command -- cuj-check
+
+  # ── Lab lifecycle ────────────────────────────────────────────────────────────
+  up:
+    desc: "Bring up the whole lab: floci -> Terraform (EKS, EventBridge, ...) -> Argo CD -> platform -> first release"
+    cmds:
+      - task: floci:up
+      - task: tf:apply
+      - task: eks:kubeconfig
+      - task: argocd:install
+      - task: gitops:bootstrap
+      - task: platform:wait
+      - task: gitea:ship
+      - task: release
+      - task: urls
+
+  down:
+    desc: Destroy the lab (cluster, emulator, Terraform state). Your Git history is untouched.
+    prompt: This deletes the floci-EKS cluster and everything in it. Continue?
+    cmds:
+      - "{{.COMPOSE}} --profile ci down -v --remove-orphans"
+      - docker rm -f {{.EKS_NODE}} floci-aws-shop-ecr-registry >/dev/null 2>&1 || true
+      - rm -f {{.TF_DIR}}/terraform.tfstate {{.TF_DIR}}/terraform.tfstate.backup .kube/config
+
+  floci:up:
+    desc: Start floci (local AWS) and the loopback edge
+    cmds:
+      - "{{.COMPOSE}} up -d --wait floci"
+      - "{{.COMPOSE}} up -d edge"
+      - |
+        for _ in $(seq 1 30); do curl -fsS -m 2 {{.FLOCI_ENDPOINT}}/_floci/health >/dev/null 2>&1 && exit 0; sleep 1; done
+        echo "floci did not become healthy on {{.FLOCI_ENDPOINT}}" >&2; exit 1
+
+  tf:apply:
+    desc: Apply the Terraform stack to floci (EKS cluster, ECR, EventBridge + SQS, DynamoDB)
+    cmds:
+      - terraform -chdir={{.TF_DIR}} init -input=false >/dev/null
+      - terraform -chdir={{.TF_DIR}} apply -input=false -auto-approve
+
+  tf:plan:
+    desc: Show what Terraform would change
+    cmds:
+      - terraform -chdir={{.TF_DIR}} init -input=false >/dev/null
+      - terraform -chdir={{.TF_DIR}} plan -input=false
+
+  eks:kubeconfig:
+    desc: Write .kube/config for the floci-EKS cluster
+    cmds:
+      - |
+        set -euo pipefail
+        mkdir -p .kube
+        PORT=$(docker inspect -f '{{`{{(index (index .NetworkSettings.Ports "6443/tcp") 0).HostPort}}`}}' {{.EKS_NODE}})
+        docker exec {{.EKS_NODE}} cat /etc/rancher/k3s/k3s.yaml \
+          | sed "s#https://127.0.0.1:6443#https://localhost:${PORT}#" > .kube/config
+        chmod 600 .kube/config
+        kubectl wait --for=condition=Ready node --all --timeout=120s
+
+  argocd:install:
+    desc: Install Argo CD (the only chart installed by hand - it installs everything else)
+    cmds:
+      - kubectl apply -k infra/k8s/bootstrap
+      - kubectl -n kube-system rollout restart deploy/coredns >/dev/null
+      - >-
+        helm upgrade --install argocd argo-cd --repo https://argoproj.github.io/argo-helm
+        --version {{.ARGOCD_CHART_VERSION}} -n argocd -f infra/k8s/bootstrap/argocd-values.yaml
+        --wait --timeout 8m >/dev/null
+      - echo "Argo CD installed"
+
+  gitops:bootstrap:
+    desc: Hand the cluster to Argo CD (applies the app-of-apps once; Argo keeps it in sync after)
+    cmds:
+      - kubectl apply -k infra/k8s/gitops
+
+  platform:wait:
+    desc: Wait until the platform Applications are healthy
+    cmds:
+      - |
+        set -euo pipefail
+        apps="traefik dex gitea kube-prometheus-stack loki tempo pyroscope otel-collector"
+        for app in $apps; do
+          echo "waiting for $app"
+          kubectl -n argocd wait application/$app --for=jsonpath='{.status.health.status}'=Healthy --timeout=15m >/dev/null
+        done
+        for _ in $(seq 1 60); do curl -fsS -m 3 -o /dev/null http://gitea.{{.LAB_URL_SUFFIX}}/api/healthz && exit 0; sleep 2; done
+        echo "Gitea is not reachable on http://gitea.{{.LAB_URL_SUFFIX}} (is the edge container up?)" >&2; exit 1
+
+  # ── Delivery (pull-based) ────────────────────────────────────────────────────
+  gitea:ship:
+    desc: Push the current commit to the lab's Gitea (creates the repo on first push)
+    cmds:
+      - |
+        set -euo pipefail
+        if ! git diff --quiet || ! git diff --cached --quiet; then
+          echo "WARNING: uncommitted changes are not shipped - Argo CD deploys what is committed." >&2
+        fi
+        git push -f "{{.GITEA_REMOTE}}" HEAD:main
+        echo "shipped $(git rev-parse --short HEAD) -> http://gitea.{{.LAB_URL_SUFFIX}}/gitops/shop"
+
+  images:build:
+    desc: "Build one image per deployable, tagged TAG (default: short git SHA)"
+    cmds:
+      - |
+        set -euo pipefail
+        tag="{{.TAG}}"
+        for image in {{.IMAGES}}; do
+          command="${image}-service"; [ "$image" = cuj ] && command=cuj-prober
+          echo "build shop/$image:$tag"
+          docker build -q --build-arg SERVICE="$image" --build-arg COMMAND="$command" \
+            --build-arg VERSION="$tag" -t "shop/$image:$tag" . >/dev/null
+        done
+
+  images:push:
+    desc: Push the images to floci ECR (the cluster pulls them through the ECR mirror)
+    cmds:
+      - |
+        set -euo pipefail
+        tag="{{.TAG}}"
+        aws --endpoint-url {{.FLOCI_ENDPOINT}} ecr get-login-password \
+          | docker login --username AWS --password-stdin {{.ECR_PUSH_REGISTRY}} >/dev/null 2>&1
+        for image in {{.IMAGES}}; do
+          if aws --endpoint-url {{.FLOCI_ENDPOINT}} ecr describe-images --repository-name "shop/$image" \
+               --image-ids imageTag="$tag" >/dev/null 2>&1; then
+            echo "shop/$image:$tag already in ECR (tags are immutable) - skipped"; continue
+          fi
+          docker tag "shop/$image:$tag" "{{.ECR_PUSH_REGISTRY}}/shop/$image:$tag"
+          docker push -q "{{.ECR_PUSH_REGISTRY}}/shop/$image:$tag" >/dev/null
+          echo "pushed shop/$image:$tag"
+        done
+
+  release:
+    desc: "Build + push images, pin them in the dev overlay, commit and push. Argo CD does the deploying."
+    cmds:
+      - task: images:build
+      - task: images:push
+      - task: deploy:pin
+        vars: { ENV: dev, TAG: "{{.TAG}}" }
+
+  promote:
+    desc: "Promote to prod exactly what runs in dev. GATE=cuj (default: run the journeys) or GATE=slo (dev CUJ SLO from Prometheus)"
+    vars:
+      GATE: '{{.GATE | default "cuj"}}'
+      DEV_TAG:
+        sh: >-
+          kustomize build infra/k8s/apps/overlays/dev | sed -n 's#.*image. .*/shop/orders:##p' | head -1
+    cmds:
+      - task: gate:{{.GATE}}
+      - task: deploy:pin
+        vars: { ENV: prod, TAG: "{{.DEV_TAG}}" }
+
+  gate:cuj:
+    internal: true
+    cmds:
+      - task: test:cuj
+        vars: { ENV: dev }
+
+  gate:slo:
+    desc: "Pass only if dev's checkout CUJ had traffic and burned < 1x its error budget over the last 30m"
+    cmds:
+      - |
+        set -euo pipefail
+        query() { curl -fsS -m 10 http://prometheus.{{.LAB_URL_SUFFIX}}/api/v1/query --data-urlencode "query=$1" \
+          | python3 -c 'import sys,json; r=json.load(sys.stdin)["data"]["result"]; print(r[0]["value"][1] if r else "nan")'; }
+        sel='{slo="checkout-cuj", deployment_environment_name="dev"}'
+        events=$(query "sum_over_time(slo:sli_total:rate1m${sel}[30m])")
+        burn=$(query "slo:burn_rate:rate30m${sel}")
+        echo "dev checkout-cuj over 30m: events_signal=${events} burn_rate=${burn}"
+        python3 -c "import sys,math; e,b=float('${events}'),float('${burn}'); sys.exit(0 if e>0 and not math.isnan(b) and b<1 else 1)" \
+          || { echo "gate failed: no CUJ data or the error budget is burning - not promoting" >&2; exit 1; }
+
+  deploy:pin:
+    desc: "Pin image TAG in the ENV overlay, commit and push to Gitea (the deployment itself is Argo CD's)"
+    internal: true
+    requires:
+      vars: [TAG]
+    cmds:
+      - |
+        set -euo pipefail
+        overlay=infra/k8s/apps/overlays/{{.ENV}}
+        ( cd "$overlay" && for image in {{.IMAGES}}; do
+            kustomize edit set image "shop/$image=000000000000.dkr.ecr.{{.AWS_REGION}}.amazonaws.com/shop/$image:{{.TAG}}"
+          done )
+        if git diff --quiet -- "$overlay"; then
+          echo "{{.ENV}} already pinned to {{.TAG}}"
+        else
+          git add "$overlay/kustomization.yaml"
+          git commit -q -m "deploy: {{.TAG}} to {{.ENV}} [skip ci]"
+          echo "committed: deploy {{.TAG}} to {{.ENV}}"
+        fi
+        git push -f "{{.GITEA_REMOTE}}" HEAD:main
+        echo "Argo CD will roll shop-{{.ENV}} to {{.TAG}} within ~30s  ->  http://argocd.{{.LAB_URL_SUFFIX}}/applications/shop-{{.ENV}}"
+
+  ci:runner:
+    desc: Start the Gitea Actions runner (so a push to Gitea runs .gitea/workflows/ci-cd.yml)
+    cmds:
+      - docker build -q -t shop/ci:local infra/ci >/dev/null
+      - "{{.COMPOSE}} --profile ci up -d runner"
+      - echo "runner up - pipelines at http://gitea.{{.LAB_URL_SUFFIX}}/gitops/shop/actions"
+
+  # ── Operate ──────────────────────────────────────────────────────────────────
+  status:
+    desc: Argo CD applications and shop pods
+    cmds:
+      - kubectl -n argocd get applications.argoproj.io
+      - kubectl get pods -n shop-dev -n shop-prod -o wide 2>/dev/null || true
+      - kubectl get pods -A -l app.kubernetes.io/part-of=shop
+
+  urls:
+    desc: Where everything is
+    cmds:
+      - |
+        cat <<'EOF'
+
+          Single sign-on (Dex)   admin@shop.local / shop-admin
+          ──────────────────────────────────────────────────────────────────
+          Argo CD        http://argocd.{{.LAB_URL_SUFFIX}}        (LOG IN VIA DEX)
+          Grafana        http://grafana.{{.LAB_URL_SUFFIX}}       (Sign in with Dex)
+          Gitea          http://gitea.{{.LAB_URL_SUFFIX}}         (Sign in with dex)
+          Prometheus     http://prometheus.{{.LAB_URL_SUFFIX}}
+          Alertmanager   http://alertmanager.{{.LAB_URL_SUFFIX}}
+
+          Dashboards     http://grafana.{{.LAB_URL_SUFFIX}}/d/shop-golden-signals
+                         http://grafana.{{.LAB_URL_SUFFIX}}/d/shop-slo
+
+          Try it         task test:cuj            # run the critical user journeys
+                         task chaos:inventory-down # then watch the SLO burn
+        EOF
+
+  logs:
+    desc: "Tail a service's logs (SVC=orders ENV=dev)"
+    vars:
+      SVC: '{{.SVC | default "orders"}}'
+    cmds:
+      - kubectl -n shop-{{.ENV}} logs -f deploy/{{.SVC}} --max-log-requests 5
+
+  chaos:inventory-down:
+    desc: "Game day: partition inventory from the network (ENV=dev). PlaceOrder fails and the availability + CUJ SLOs burn."
+    cmds:
+      # A fault Argo CD does not manage: scaling the Deployment would be healed from Git in seconds
+      # (that is the point of GitOps). The policy blocks new connections; recycling the pod drops
+      # the established ones.
+      - kubectl -n shop-{{.ENV}} apply -f infra/chaos/inventory-blackhole.yaml
+      - kubectl -n shop-{{.ENV}} delete pod -l app.kubernetes.io/name=inventory --wait=false >/dev/null
+      - echo "inventory is unreachable in shop-{{.ENV}} - watch http://grafana.{{.LAB_URL_SUFFIX}}/d/shop-slo?var-env={{.ENV}} and http://alertmanager.{{.LAB_URL_SUFFIX}}"
+
+  chaos:inventory-up:
+    desc: End the game day - remove the partition
+    cmds:
+      - kubectl -n shop-{{.ENV}} delete -f infra/chaos/inventory-blackhole.yaml --ignore-not-found
+      - echo "partition removed - burn rates decay as the windows roll forward"
+
+  docs:serve:
+    desc: Serve the documentation at http://localhost:8000
+    cmds:
+      - uvx --with mkdocs-material mkdocs serve
+
+  docs:build:
+    desc: Build the documentation (fails on broken links)
+    cmds:
+      - uvx --with mkdocs-material mkdocs build --strict -q -d {{.ROOT_DIR}}/.site
+
+  docs:screenshots:
+    desc: Re-capture the documentation screenshots from the running lab (Playwright)
+    cmds:
+      - uv run --with playwright --no-project playwright install chromium >/dev/null
+      - uv run --with playwright --no-project python docs/screenshots/capture.py {{.CLI_ARGS}}

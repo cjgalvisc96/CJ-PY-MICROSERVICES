@@ -1,0 +1,29 @@
+site_name: shop — microservices reference
+site_description: gRPC + EventBridge microservices on a local EKS with OpenTelemetry, SLOs and GitOps
+docs_dir: docs
+theme:
+  name: material
+  features: [navigation.sections, content.code.copy]
+  palette:
+    - scheme: default
+      toggle: { icon: material/weather-night, name: Dark mode }
+    - scheme: slate
+      toggle: { icon: material/weather-sunny, name: Light mode }
+markdown_extensions:
+  - admonition
+  - tables
+  - toc: { permalink: true }
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - Architecture: architecture.md
+  - Observability: observability.md
+  - Delivery: delivery.md
+  - Operations:
+      - Runbooks: operations/runbooks.md
+  - Decisions: adr/README.md

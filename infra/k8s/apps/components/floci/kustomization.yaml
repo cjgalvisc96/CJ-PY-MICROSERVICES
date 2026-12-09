@@ -1,0 +1,11 @@
+# Everything that exists only because "AWS" is floci. Remove this component from an overlay
+# and the workloads talk to real AWS, with credentials from EKS Pod Identity instead.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+configMapGenerator:
+  - name: shop-env
+    behavior: merge
+    literals:
+      - AWS_ENDPOINT_URL=http://localhost.floci.io:4566 # resolved by floci's DNS inside the cluster
+      - AWS_ACCESS_KEY_ID=test # the emulator accepts any credentials
+      - AWS_SECRET_ACCESS_KEY=test

@@ -1,0 +1,54 @@
+# Command: quality-gate
+
+Run the full pre-merge gate. It mirrors CI and must pass before any change is merged or released.
+
+## Run
+
+```bash
+task check:all
+```
+
+(`check:all` = `check:quality` + `check:architecture` + `check:manifests`. Add `task proto:check`
+when a `.proto` changed.)
+
+## What each step checks
+
+| Step | Checks |
+|------|--------|
+| `task check:linter` | `ruff check` and `ruff format --check` (line length 100) |
+| `task check:types` | pyright |
+| `task check:deadcode` | vulture |
+| `task test:coverage` | the whole suite, shuffled, with the coverage gate **>= 97%** |
+| `task check:architecture` | import-linter: per-service layering, services are independent, framework-free domain, transport-free application |
+| `task check:manifests` | every kustomization renders; `terraform fmt -check` and `validate` |
+| `task proto:check` | generated stubs in `libs/contracts` match `proto/` |
+
+The first four are `task check:quality`.
+
+## Pass criteria
+
+- ruff clean and formatted; pyright `0 errors`; vulture silent.
+- All tests pass in random order; coverage >= 97%.
+- All six import-linter contracts kept.
+- All kustomizations build; Terraform formatted and valid.
+
+## If it fails
+
+- **Lint** → `task fix:linter`, then fix what remains by hand. Do not add `noqa` to pass.
+- **Types / dead code** → fix the code; do not relax pyright or vulture configuration.
+- **Architecture contract** → it is a real boundary break. Move the code or add a port; changing a
+  contract is the Architect's decision.
+- **Coverage** → add the missing tests; do not lower the threshold or widen `omit`.
+- **A test fails only sometimes** → it depends on order or shared state. Re-run with the printed
+  `--randomly-seed` and fix the test's isolation.
+- **Manifests** → fix the YAML/HCL; never work around it by applying to the cluster by hand.
+
+## After the gate (for a release)
+
+```bash
+task release              # dev, through Git -> Argo CD
+task test:cuj ENV=dev     # critical user journeys against the deployed build
+task promote              # same tags to prod (re-runs the CUJ gate)
+```
+
+Do not merge or promote on a red gate.

@@ -1,0 +1,54 @@
+syntax = "proto3";
+
+package shop.orders.v1;
+
+// Owned by the orders service: the public entry point of the "place an order" journey.
+service OrderService {
+  // Reserves stock (sync, gRPC -> inventory) and accepts the order as PENDING.
+  // Payment is settled asynchronously over EventBridge; poll GetOrder for the outcome.
+  rpc PlaceOrder(PlaceOrderRequest) returns (PlaceOrderResponse);
+  rpc GetOrder(GetOrderRequest) returns (GetOrderResponse);
+}
+
+enum OrderStatus {
+  ORDER_STATUS_UNSPECIFIED = 0;
+  ORDER_STATUS_PENDING = 1;
+  ORDER_STATUS_CONFIRMED = 2;
+  ORDER_STATUS_REJECTED = 3;
+}
+
+message OrderLine {
+  string sku = 1;
+  int32 quantity = 2;
+  int64 unit_price_cents = 3;
+}
+
+message Order {
+  string order_id = 1;
+  string customer_id = 2;
+  repeated OrderLine lines = 3;
+  int64 total_cents = 4;
+  string currency = 5;
+  OrderStatus status = 6;
+  string rejection_reason = 7;
+}
+
+message PlaceOrderRequest {
+  string customer_id = 1;
+  repeated OrderLine lines = 2;
+  string currency = 3;
+  // Opaque token from the payment provider's vault; never a card number.
+  string payment_token = 4;
+}
+
+message PlaceOrderResponse {
+  Order order = 1;
+}
+
+message GetOrderRequest {
+  string order_id = 1;
+}
+
+message GetOrderResponse {
+  Order order = 1;
+}

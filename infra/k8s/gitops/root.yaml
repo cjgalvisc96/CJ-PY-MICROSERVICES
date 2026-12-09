@@ -1,0 +1,18 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+spec:
+  project: platform
+  source:
+    repoURL: http://gitea-http.gitea.svc.cluster.local:3000/gitops/shop.git
+    targetRevision: main
+    path: infra/k8s/gitops
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    retry:
+      limit: -1 # the repo does not exist until the first `task ship`; keep trying
+      backoff: { duration: 15s, factor: 2, maxDuration: 2m }

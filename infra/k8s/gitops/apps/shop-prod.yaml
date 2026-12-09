@@ -1,0 +1,21 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: shop-prod
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: shop
+  source:
+    repoURL: http://gitea-http.gitea.svc.cluster.local:3000/gitops/shop.git
+    targetRevision: main
+    path: infra/k8s/apps/overlays/prod
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: shop-prod
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, SkipDryRunOnMissingResource=true]
+    retry:
+      limit: -1
+      backoff: { duration: 15s, factor: 2, maxDuration: 2m }

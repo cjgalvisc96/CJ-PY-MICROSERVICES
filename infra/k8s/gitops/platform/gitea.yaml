@@ -1,0 +1,91 @@
+# Gitea: the Git server Argo CD pulls from, and the CI system (Gitea Actions).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gitea
+spec:
+  project: platform
+  source:
+    repoURL: https://dl.gitea.com/charts/
+    chart: gitea
+    targetRevision: 12.7.0
+    helm:
+      valuesObject:
+        replicaCount: 1
+        strategy:
+          type: Recreate # single RWO volume
+        gitea:
+          admin:
+            # Service account for automation (git push, Argo CD, CI). Humans use SSO.
+            username: gitops
+            password: gitops-admin1
+            email: gitops@shop.local
+            passwordMode: keepUpdated
+          oauth:
+            - name: dex
+              provider: openidConnect
+              key: gitea
+              secret: gitea-sso-lab-secret
+              autoDiscoverUrl: http://dex.localhost:8088/.well-known/openid-configuration
+              # Without the email scope Dex omits the claim and Gitea cannot auto-create the user.
+              scopes: "openid email profile"
+          config:
+            server:
+              DOMAIN: gitea.localhost
+              ROOT_URL: http://gitea.localhost:8088/
+            database:
+              DB_TYPE: sqlite3
+            cache:
+              ADAPTER: memory
+            session:
+              PROVIDER: memory
+            queue:
+              TYPE: level
+            repository:
+              # `git push` to a repo that does not exist creates it: no API call to bootstrap.
+              ENABLE_PUSH_CREATE_USER: true
+              DEFAULT_PUSH_CREATE_PRIVATE: false
+              DEFAULT_BRANCH: main
+            service:
+              ALLOW_ONLY_EXTERNAL_REGISTRATION: true
+            oauth2_client:
+              ENABLE_AUTO_REGISTRATION: true
+              ACCOUNT_LINKING: auto
+              USERNAME: email
+            actions:
+              ENABLED: true
+            webhook:
+              ALLOWED_HOST_LIST: "*"
+        deployment:
+          env:
+            # Pre-shared registration token for the Actions runner (docker-compose `runner`).
+            - name: GITEA_RUNNER_REGISTRATION_TOKEN
+              value: shopLabRunnerRegistrationToken0000000000
+        persistence:
+          enabled: true
+          size: 2Gi
+        ingress:
+          enabled: true
+          className: traefik
+          hosts:
+            - host: gitea.localhost
+              paths:
+                - { path: /, pathType: Prefix }
+        # The chart bundles HA Postgres + Valkey by default: far too much for a lab.
+        postgresql-ha:
+          enabled: false
+        postgresql:
+          enabled: false
+        valkey-cluster:
+          enabled: false
+        valkey:
+          enabled: false
+        resources:
+          requests: { cpu: 50m, memory: 256Mi }
+          limits: { memory: 1Gi }
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: gitea
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]

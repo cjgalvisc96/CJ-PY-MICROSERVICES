@@ -1,0 +1,37 @@
+# Helm values for the one chart installed by hand (`task argocd:install`): Argo CD itself.
+# chart: argo/argo-cd — version pinned in Taskfile.yml (ARGOCD_CHART_VERSION).
+global:
+  domain: argocd.localhost
+
+configs:
+  params:
+    server.insecure: true # TLS would terminate at the ingress; the lab is plain HTTP
+  cm:
+    url: http://argocd.localhost:8088
+    timeout.reconciliation: 30s # poll Git often: a push shows up in ~30s without webhooks
+    # SSO: Argo CD is an OIDC client of the cluster's Dex (the same IdP Grafana and Gitea use).
+    oidc.config: |
+      name: Dex
+      issuer: http://dex.localhost:8088
+      clientID: argocd
+      clientSecret: $oidc.dex.clientSecret
+      requestedScopes: [openid, profile, email]
+  rbac:
+    scopes: "[email]"
+    policy.default: role:readonly
+    policy.csv: |
+      g, admin@shop.local, role:admin
+  secret:
+    extra:
+      oidc.dex.clientSecret: argocd-sso-lab-secret # lab only: matches the Dex static client
+
+dex:
+  enabled: false # the bundled Dex only serves Argo CD; a standalone one serves every app
+notifications:
+  enabled: false
+
+server:
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    hostname: argocd.localhost

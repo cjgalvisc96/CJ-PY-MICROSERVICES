@@ -1,0 +1,55 @@
+# Synthetic prober: runs the critical user journeys against orders, forever.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cuj-prober
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cuj-prober
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cuj-prober
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cuj-prober
+    spec:
+      serviceAccountName: cuj-prober
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 45 # > the service's own 35s drain (RPCs, then consumers)
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: cuj-prober
+          image: shop/cuj
+          envFrom:
+            - configMapRef: { name: shop-env }
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef: { fieldPath: metadata.name }
+            # Stable per-pod identity for metrics (instead of a random id per process start).
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: service.instance.id=$(POD_NAME)
+            - name: SERVICE_NAME
+              value: cuj-prober
+            - name: ORDERS_TARGET
+              value: dns:///orders:50051
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}

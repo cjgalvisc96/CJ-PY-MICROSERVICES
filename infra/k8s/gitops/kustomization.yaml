@@ -1,0 +1,21 @@
+# The desired state of the cluster: an app-of-apps.
+#
+# `task up` applies this directory once; from then on the `root` Application keeps it in sync
+# from Gitea, so adding an Application here and pushing is all it takes to install it.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: argocd
+resources:
+  - projects.yaml
+  - root.yaml
+  - platform/traefik.yaml
+  - platform/dex.yaml
+  - platform/gitea.yaml
+  - platform/kube-prometheus-stack.yaml
+  - platform/loki.yaml
+  - platform/tempo.yaml
+  - platform/pyroscope.yaml
+  - platform/otel-collector.yaml
+  - apps/observability-config.yaml
+  - apps/shop-dev.yaml
+  - apps/shop-prod.yaml

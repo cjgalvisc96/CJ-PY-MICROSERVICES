@@ -1,0 +1,22 @@
+# Environment-agnostic definition of the shop. Overlays add: namespace, image tags, the AWS
+# resource prefix, replica counts and SLO targets.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - orders.yaml
+  - inventory.yaml
+  - payments.yaml
+  - cuj-prober.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: shop
+    includeTemplates: true
+configMapGenerator:
+  - name: shop-env
+    literals:
+      - AWS_REGION=us-east-1
+      - LOG_LEVEL=INFO
+      - OTEL_ENABLED=true
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector.observability.svc.cluster.local:4317
+      - PYROSCOPE_ENABLED=true
+      - PYROSCOPE_SERVER_ADDRESS=http://pyroscope.observability.svc.cluster.local:4040

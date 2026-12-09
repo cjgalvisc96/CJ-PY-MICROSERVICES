@@ -1,0 +1,90 @@
+# OpenTelemetry Collector: the single door telemetry leaves the workloads through.
+#
+#   services --OTLP--> collector --+--> Prometheus (metrics, OTLP -> native histograms)
+#   pod stdout --filelog-->        +--> Tempo      (traces)
+#                                  +--> Loki       (logs)
+#
+# Swapping a backend (or adding a vendor) is a change here, never in a service.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: otel-collector
+spec:
+  project: platform
+  source:
+    repoURL: https://open-telemetry.github.io/opentelemetry-helm-charts
+    chart: opentelemetry-collector
+    targetRevision: 0.184.3
+    helm:
+      valuesObject:
+        fullnameOverride: otel-collector
+        mode: daemonset
+        image:
+          repository: otel/opentelemetry-collector-contrib
+        presets:
+          logsCollection:
+            enabled: true # tail every container's stdout on the node
+          kubernetesAttributes:
+            enabled: true # k8s.namespace.name, k8s.pod.name, ... on all signals
+        service:
+          enabled: true # stable DNS name for the node-local agents
+        config:
+          receivers:
+            jaeger: null
+            zipkin: null
+            prometheus: null
+          processors:
+            # Workloads log JSON to stdout. Lift the correlation ids out of the line so Loki
+            # can link a log to its trace and a transaction id finds the whole journey.
+            transform/json_logs:
+              error_mode: ignore
+              log_statements:
+                - context: log
+                  conditions:
+                    - IsString(body) and IsMatch(body, "^\\s*\\{")
+                  statements:
+                    - merge_maps(cache, ParseJSON(body), "upsert")
+                    - set(trace_id.string, cache["trace_id"]) where cache["trace_id"] != nil
+                    - set(span_id.string, cache["span_id"]) where cache["span_id"] != nil
+                    - set(severity_text, cache["level"]) where cache["level"] != nil
+                    - set(attributes["transaction_id"], cache["transaction_id"]) where cache["transaction_id"] != nil
+                    - set(attributes["event"], cache["message"]) where cache["message"] != nil
+            # Logs read from files carry no service.name: use the container name.
+            resource/service_name:
+              attributes:
+                - key: service.name
+                  from_attribute: k8s.container.name
+                  action: insert
+          exporters:
+            otlphttp/prometheus:
+              endpoint: http://kps-prometheus.observability.svc.cluster.local:9090/api/v1/otlp
+              tls: { insecure: true }
+            otlp/tempo:
+              endpoint: tempo.observability.svc.cluster.local:4317
+              tls: { insecure: true }
+            otlphttp/loki:
+              endpoint: http://loki.observability.svc.cluster.local:3100/otlp
+              tls: { insecure: true }
+          service:
+            pipelines:
+              traces:
+                receivers: [otlp]
+                processors: [memory_limiter, k8sattributes, batch]
+                exporters: [otlp/tempo]
+              metrics:
+                receivers: [otlp]
+                processors: [memory_limiter, batch]
+                exporters: [otlphttp/prometheus]
+              logs:
+                receivers: [filelog]
+                processors: [memory_limiter, k8sattributes, resource/service_name, transform/json_logs, batch]
+                exporters: [otlphttp/loki]
+        resources:
+          requests: { cpu: 50m, memory: 128Mi }
+          limits: { memory: 512Mi }
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]

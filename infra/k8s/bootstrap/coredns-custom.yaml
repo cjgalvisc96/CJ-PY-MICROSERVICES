@@ -1,0 +1,14 @@
+# Makes every lab URL mean the same thing inside and outside the cluster.
+#
+# On the host, *.localhost is loopback and the `edge` container forwards :8088 to the ingress.
+# In a pod, loopback is the pod itself, so CoreDNS answers *.localhost with the ingress Service
+# instead. That is what lets one OIDC issuer URL (http://dex.localhost:8088) work for both the
+# browser redirect and the server-side token exchange.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: coredns-custom
+  namespace: kube-system
+data:
+  localhost.override: |
+    rewrite name regex (.+)\.localhost\.?$ traefik.traefik.svc.cluster.local answer auto

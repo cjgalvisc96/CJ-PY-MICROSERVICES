@@ -1,0 +1,65 @@
+# The only things that run outside the cluster: the AWS emulator and a loopback port.
+# Everything else (EKS, Argo CD, Gitea, the observability stack, the services) is created
+# declaratively on top: Terraform -> floci, Argo CD -> the cluster. Use `task up`.
+name: shop
+
+services:
+  # floci = local AWS. Its EKS service starts a real k3s node (`floci-aws-eks-shop`) on this
+  # compose network, with an ECR pull-through mirror already configured.
+  floci:
+    image: floci/floci:${FLOCI_VERSION:-2.6.0}
+    container_name: shop-floci
+    user: root
+    ports:
+      - "${FLOCI_PORT:-4566}:4566"
+    environment:
+      # The single k3s node is sized like this instance type (8 vCPU / 32 GiB).
+      FLOCI_SERVICES_EKS_NODE_INSTANCE_TYPE: ${EKS_NODE_INSTANCE_TYPE:-m7i.2xlarge}
+      # Keep k3s' local-path provisioner so PVCs bind (stands in for the EBS CSI driver).
+      FLOCI_SERVICES_EKS_DEFAULT_STORAGE_CLASS: "true"
+      FLOCI_SERVICES_ECR_REGISTRY_CONTAINER_NAME: shop-ecr-registry
+      FLOCI_SERVICES_ECR_REGISTRY_BASE_PORT: "5110"
+      FLOCI_SERVICES_ECR_KEEP_RUNNING_ON_SHUTDOWN: "false"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks: [shop]
+    restart: unless-stopped
+
+  # Publishes the cluster's ingress on 127.0.0.1:8088, so every UI is http://<name>.localhost:8088
+  # (browsers and systemd-resolved map *.localhost to loopback: no /etc/hosts, no sudo).
+  edge:
+    image: alpine/socat:1.8.0.3
+    container_name: shop-edge
+    command: tcp-listen:8088,fork,reuseaddr tcp-connect:floci-aws-eks-shop:8088
+    ports:
+      - "127.0.0.1:8088:8088"
+    networks: [shop]
+    restart: unless-stopped
+
+  # Gitea Actions runner (`task ci:runner`). Optional: `task release` is the same pipeline run
+  # from your shell. Jobs run in the toolbox image and use the host Docker daemon to build images.
+  runner:
+    profiles: [ci]
+    image: gitea/act_runner:${ACT_RUNNER_VERSION:-0.2.13}
+    container_name: shop-runner
+    network_mode: host
+    extra_hosts:
+      - "gitea.localhost:127.0.0.1"
+    environment:
+      CONFIG_FILE: /config.yaml
+      GITEA_INSTANCE_URL: http://gitea.localhost:8088
+      # Lab-only pre-shared token; matches infra/k8s/gitops/platform/gitea.yaml.
+      GITEA_RUNNER_REGISTRATION_TOKEN: shopLabRunnerRegistrationToken0000000000
+      GITEA_RUNNER_NAME: lab
+    volumes:
+      - ./infra/ci/runner-config.yaml:/config.yaml:ro
+      - runner-data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+    restart: unless-stopped
+
+volumes:
+  runner-data:
+
+networks:
+  shop:
+    name: shop-net

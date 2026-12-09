@@ -1,0 +1,62 @@
+# Dex: the lab's identity provider. One login (admin@shop.local / shop-admin) signs you in to
+# Argo CD, Grafana and Gitea. In a real setup the staticPasswords block is replaced by a
+# connector to the company IdP (IAM Identity Center, Entra ID, Okta, ...); the three clients
+# below stay exactly as they are.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: dex
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  project: platform
+  source:
+    repoURL: https://charts.dexidp.io
+    chart: dex
+    targetRevision: 0.26.0
+    helm:
+      valuesObject:
+        config:
+          issuer: http://dex.localhost:8088
+          storage:
+            type: kubernetes
+            config:
+              inCluster: true
+          oauth2:
+            skipApprovalScreen: true
+          enablePasswordDB: true
+          staticPasswords:
+            - email: admin@shop.local
+              username: admin
+              userID: 5a1c0de0-0000-4000-8000-000000000001
+              # bcrypt("shop-admin") — lab only
+              hash: "$2a$10$dF2gkZlKDr7obJJI9tCyzOls/z6lJDGMZRIsoZoDgEcl9fBMQrKX2"
+          staticClients:
+            - id: argocd
+              name: Argo CD
+              secret: argocd-sso-lab-secret
+              redirectURIs: [http://argocd.localhost:8088/auth/callback]
+            - id: grafana
+              name: Grafana
+              secret: grafana-sso-lab-secret
+              redirectURIs: [http://grafana.localhost:8088/login/generic_oauth]
+            - id: gitea
+              name: Gitea
+              secret: gitea-sso-lab-secret
+              redirectURIs: [http://gitea.localhost:8088/user/oauth2/dex/callback]
+        ingress:
+          enabled: true
+          className: traefik
+          hosts:
+            - host: dex.localhost
+              paths:
+                - { path: /, pathType: Prefix }
+        resources:
+          requests: { cpu: 10m, memory: 48Mi }
+          limits: { memory: 128Mi }
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: dex
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]

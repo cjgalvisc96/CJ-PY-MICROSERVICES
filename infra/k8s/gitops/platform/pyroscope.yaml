@@ -1,0 +1,30 @@
+# Continuous profiling. Services push CPU profiles with the Pyroscope SDK.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: pyroscope
+spec:
+  project: platform
+  source:
+    repoURL: https://grafana.github.io/helm-charts
+    chart: pyroscope
+    targetRevision: 2.5.1
+    helm:
+      valuesObject:
+        pyroscope:
+          replicaCount: 1
+          persistence:
+            enabled: false
+          resources:
+            requests: { cpu: 50m, memory: 256Mi }
+            limits: { memory: 1Gi }
+        alloy:
+          enabled: false # profiles are pushed by the SDK, not scraped
+        agent:
+          enabled: false
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]

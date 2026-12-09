@@ -1,0 +1,27 @@
+# Two blast radii: `platform` may touch the whole cluster; `shop` may only deploy namespaced
+# workloads (plus its own monitoring objects) into the shop namespaces, from the shop repo.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform
+spec:
+  description: Cluster platform (ingress, SSO, Git, observability)
+  sourceRepos: ["*"]
+  destinations:
+    - { server: https://kubernetes.default.svc, namespace: "*" }
+  clusterResourceWhitelist:
+    - { group: "*", kind: "*" }
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: shop
+spec:
+  description: The shop microservices, one namespace per environment
+  sourceRepos:
+    - http://gitea-http.gitea.svc.cluster.local:3000/gitops/shop.git
+  destinations:
+    - { server: https://kubernetes.default.svc, namespace: shop-dev }
+    - { server: https://kubernetes.default.svc, namespace: shop-prod }
+  clusterResourceWhitelist:
+    - { group: "", kind: Namespace }

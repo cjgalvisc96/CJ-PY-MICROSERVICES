@@ -1,0 +1,15 @@
+# Game-day fault: nothing can reach inventory. Applied by hand (`task chaos:inventory-down`) and
+# deliberately NOT in Git: Argo CD neither tracks nor prunes it, so the fault survives syncs and
+# self-heal, exactly like a real network partition would.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: chaos-inventory-blackhole
+  labels:
+    shop.local/chaos: "true"
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: inventory
+  policyTypes: [Ingress]
+  ingress: []

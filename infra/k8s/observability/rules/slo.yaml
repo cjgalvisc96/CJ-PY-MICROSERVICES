@@ -1,0 +1,188 @@
+# Service level indicators, objectives and burn-rate alerts, for every SLO at once.
+#
+# 1. `slo-sli`       each SLO is reduced to two series: bad events/s and all events/s.
+#                    This is the only group that knows what a "good" event means.
+# 2. `slo-windows`   error ratio and burn rate over each alerting window, generically.
+# 3. `slo-alerts`    multi-window, multi-burn-rate alerts (Google SRE workbook, ch. 5).
+#
+# Targets are not here: each environment declares `slo:objective:ratio` and `slo:sla:ratio`
+# in infra/k8s/apps/overlays/<env>/slo-objectives.yaml.
+#
+# Adding an SLO = two rules in `slo-sli` + one objective per environment.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: slo
+spec:
+  groups:
+    - name: slo-sli
+      interval: 30s
+      rules:
+        # --- orders-availability: OrderService RPCs that did not fail because of us.
+        # The status list mirrors SERVER_FAULT_CODES in libs/shopkit/src/shopkit/rpc/errors.py.
+        - record: slo:sli_total:rate1m
+          labels: { slo: orders-availability }
+          expr: |
+            sum by (deployment_environment_name) (histogram_count(rate(rpc_server_duration_seconds{job="shop/orders"}[1m])))
+        - record: slo:sli_error:rate1m
+          labels: { slo: orders-availability }
+          expr: |
+            sum by (deployment_environment_name) (histogram_count(rate(rpc_server_duration_seconds{job="shop/orders", rpc_grpc_status_code=~"UNKNOWN|DEADLINE_EXCEEDED|UNIMPLEMENTED|INTERNAL|UNAVAILABLE|DATA_LOSS|RESOURCE_EXHAUSTED"}[1m])))
+            or
+            sum by (deployment_environment_name) (histogram_count(rate(rpc_server_duration_seconds{job="shop/orders"}[1m]))) * 0
+
+        # --- orders-latency: PlaceOrder answered within 1 s (sized for the emulator: one sync gRPC
+        # hop, three DynamoDB writes, one PutEvents). `histogram_fraction` reads the native
+        # histogram directly: the threshold is not tied to any bucket boundary.
+        - record: slo:sli_total:rate1m
+          labels: { slo: orders-latency }
+          expr: |
+            histogram_count(sum by (deployment_environment_name) (rate(rpc_server_duration_seconds{job="shop/orders", rpc_method="PlaceOrder"}[1m])))
+        - record: slo:sli_error:rate1m
+          labels: { slo: orders-latency }
+          expr: |
+            (
+              histogram_count(sum by (deployment_environment_name) (rate(rpc_server_duration_seconds{job="shop/orders", rpc_method="PlaceOrder"}[1m])))
+              * (1 - histogram_fraction(0, 1, sum by (deployment_environment_name) (rate(rpc_server_duration_seconds{job="shop/orders", rpc_method="PlaceOrder"}[1m]))))
+            ) >= 0
+            or
+            # A minute with no requests has no fraction (NaN). Record 0, never NaN: a single NaN
+            # sample would poison every sum_over_time window that contains it, for 28 days.
+            histogram_count(sum by (deployment_environment_name) (rate(rpc_server_duration_seconds{job="shop/orders", rpc_method="PlaceOrder"}[1m]))) * 0
+
+        # --- checkout-cuj: the synthetic "place an order, see it confirmed" journey.
+        - record: slo:sli_total:rate1m
+          labels: { slo: checkout-cuj }
+          expr: |
+            sum by (deployment_environment_name) (histogram_count(rate(cuj_duration_seconds{journey="checkout"}[1m])))
+        - record: slo:sli_error:rate1m
+          labels: { slo: checkout-cuj }
+          expr: |
+            sum by (deployment_environment_name) (histogram_count(rate(cuj_duration_seconds{journey="checkout", outcome="failed"}[1m])))
+            or
+            sum by (deployment_environment_name) (histogram_count(rate(cuj_duration_seconds{journey="checkout"}[1m]))) * 0
+
+        # --- payments-processing: OrderPlaced events payments handled without error.
+        - record: slo:sli_total:rate1m
+          labels: { slo: payments-processing }
+          expr: |
+            sum by (deployment_environment_name) (histogram_count(rate(messaging_process_duration_seconds{job="shop/payments"}[1m])))
+        - record: slo:sli_error:rate1m
+          labels: { slo: payments-processing }
+          expr: |
+            sum by (deployment_environment_name) (histogram_count(rate(messaging_process_duration_seconds{job="shop/payments", outcome="error"}[1m])))
+            or
+            sum by (deployment_environment_name) (histogram_count(rate(messaging_process_duration_seconds{job="shop/payments"}[1m]))) * 0
+
+    - name: slo-windows
+      interval: 30s
+      rules:
+        - record: slo:error_ratio:rate5m
+          expr: |
+            sum_over_time(slo:sli_error:rate1m[5m]) / (sum_over_time(slo:sli_total:rate1m[5m]) > 0)
+        # Burn rate 1 = spending the error budget exactly as fast as the SLO allows.
+        - record: slo:burn_rate:rate5m
+          expr: |
+            slo:error_ratio:rate5m / on (slo, deployment_environment_name) group_left () (1 - slo:objective:ratio)
+        - record: slo:error_ratio:rate30m
+          expr: |
+            sum_over_time(slo:sli_error:rate1m[30m]) / (sum_over_time(slo:sli_total:rate1m[30m]) > 0)
+        # Burn rate 1 = spending the error budget exactly as fast as the SLO allows.
+        - record: slo:burn_rate:rate30m
+          expr: |
+            slo:error_ratio:rate30m / on (slo, deployment_environment_name) group_left () (1 - slo:objective:ratio)
+        - record: slo:error_ratio:rate1h
+          expr: |
+            sum_over_time(slo:sli_error:rate1m[1h]) / (sum_over_time(slo:sli_total:rate1m[1h]) > 0)
+        # Burn rate 1 = spending the error budget exactly as fast as the SLO allows.
+        - record: slo:burn_rate:rate1h
+          expr: |
+            slo:error_ratio:rate1h / on (slo, deployment_environment_name) group_left () (1 - slo:objective:ratio)
+        - record: slo:error_ratio:rate2h
+          expr: |
+            sum_over_time(slo:sli_error:rate1m[2h]) / (sum_over_time(slo:sli_total:rate1m[2h]) > 0)
+        # Burn rate 1 = spending the error budget exactly as fast as the SLO allows.
+        - record: slo:burn_rate:rate2h
+          expr: |
+            slo:error_ratio:rate2h / on (slo, deployment_environment_name) group_left () (1 - slo:objective:ratio)
+        - record: slo:error_ratio:rate6h
+          expr: |
+            sum_over_time(slo:sli_error:rate1m[6h]) / (sum_over_time(slo:sli_total:rate1m[6h]) > 0)
+        # Burn rate 1 = spending the error budget exactly as fast as the SLO allows.
+        - record: slo:burn_rate:rate6h
+          expr: |
+            slo:error_ratio:rate6h / on (slo, deployment_environment_name) group_left () (1 - slo:objective:ratio)
+        - record: slo:error_ratio:rate1d
+          expr: |
+            sum_over_time(slo:sli_error:rate1m[1d]) / (sum_over_time(slo:sli_total:rate1m[1d]) > 0)
+        # Burn rate 1 = spending the error budget exactly as fast as the SLO allows.
+        - record: slo:burn_rate:rate1d
+          expr: |
+            slo:error_ratio:rate1d / on (slo, deployment_environment_name) group_left () (1 - slo:objective:ratio)
+        - record: slo:error_ratio:rate3d
+          expr: |
+            sum_over_time(slo:sli_error:rate1m[3d]) / (sum_over_time(slo:sli_total:rate1m[3d]) > 0)
+        # Burn rate 1 = spending the error budget exactly as fast as the SLO allows.
+        - record: slo:burn_rate:rate3d
+          expr: |
+            slo:error_ratio:rate3d / on (slo, deployment_environment_name) group_left () (1 - slo:objective:ratio)
+        - record: slo:error_ratio:rate28d
+          expr: |
+            sum_over_time(slo:sli_error:rate1m[28d]) / (sum_over_time(slo:sli_total:rate1m[28d]) > 0)
+        # Burn rate 1 = spending the error budget exactly as fast as the SLO allows.
+        - record: slo:burn_rate:rate28d
+          expr: |
+            slo:error_ratio:rate28d / on (slo, deployment_environment_name) group_left () (1 - slo:objective:ratio)
+        # Share of the 28-day error budget still unspent (negative = SLO missed).
+        - record: slo:error_budget_remaining:ratio
+          expr: 1 - slo:burn_rate:rate28d
+
+    - name: slo-alerts
+      rules:
+        - alert: SLOErrorBudgetBurnFast
+          expr: |
+            (slo:burn_rate:rate1h > 14.4 and slo:burn_rate:rate5m > 14.4)
+            or
+            (slo:burn_rate:rate6h > 6 and slo:burn_rate:rate30m > 6)
+          for: 2m
+          labels: { severity: page }
+          annotations:
+            summary: "{{ $labels.slo }} ({{ $labels.deployment_environment_name }}) is burning its error budget {{ $value | humanize }}x too fast"
+            description: >-
+              At this rate the 28-day budget is gone within days (14.4x = 2% of the budget per
+              hour, 6x = 5% per 6 hours). Start from the SLO dashboard, then follow an
+              exemplar into the failing trace.
+            dashboard: http://grafana.localhost:8088/d/shop-slo
+            runbook: docs/operations/runbooks.md#slo-burn
+        - alert: SLOErrorBudgetBurnSlow
+          expr: |
+            (slo:burn_rate:rate1d > 3 and slo:burn_rate:rate2h > 3)
+            or
+            (slo:burn_rate:rate3d > 1 and slo:burn_rate:rate6h > 1)
+          for: 15m
+          labels: { severity: ticket }
+          annotations:
+            summary: "{{ $labels.slo }} ({{ $labels.deployment_environment_name }}) is slowly eating its error budget ({{ $value | humanize }}x)"
+            description: Not an emergency, but the SLO will be missed this period if nothing changes.
+            dashboard: http://grafana.localhost:8088/d/shop-slo
+            runbook: docs/operations/runbooks.md#slo-burn
+        - alert: SLAAtRisk
+          expr: |
+            (1 - slo:error_ratio:rate28d) < on (slo, deployment_environment_name) slo:sla:ratio
+          for: 5m
+          labels: { severity: page }
+          annotations:
+            summary: "{{ $labels.slo }} ({{ $labels.deployment_environment_name }}) is below its SLA: {{ $value | humanizePercentage }} over 28 days"
+            description: The external commitment is being breached, not just the internal target.
+            runbook: docs/operations/runbooks.md#sla-at-risk
+        - alert: SLINoData
+          expr: |
+            slo:objective:ratio unless on (slo, deployment_environment_name) slo:sli_total:rate1m
+          for: 15m
+          labels: { severity: ticket }
+          annotations:
+            summary: "{{ $labels.slo }} ({{ $labels.deployment_environment_name }}) has an objective but no measurements"
+            description: >-
+              No traffic or no telemetry (prober down? collector down?). An SLO nobody measures
+              is green for the wrong reason.
+            runbook: docs/operations/runbooks.md#sli-no-data

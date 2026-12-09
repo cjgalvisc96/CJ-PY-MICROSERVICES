@@ -1,0 +1,130 @@
+[project]
+name = "shop"
+version = "0.1.0"
+description = "Order-fulfilment microservices (DDD, gRPC, EventBridge, OpenTelemetry) on floci-EKS"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = []
+
+[tool.uv]
+package = false
+default-groups = ["dev", "test"]
+
+[tool.uv.workspace]
+members = ["libs/*", "services/*", "tools/*"]
+
+[tool.uv.sources]
+shopkit = { workspace = true }
+shop-contracts = { workspace = true }
+orders = { workspace = true }
+inventory = { workspace = true }
+payments = { workspace = true }
+cuj = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "shopkit",
+    "shop-contracts",
+    "orders",
+    "inventory",
+    "payments",
+    "cuj",
+    "ruff>=0.8",
+    "pyright>=1.1.390",
+    "import-linter>=2.1",
+    "vulture>=2.14",
+    "grpcio-tools>=1.76",
+]
+test = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=6.0",
+    "pytest-randomly>=3.16",  # randomized order: no test may depend on another
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+extend-exclude = ["libs/contracts/src/shop"] # generated gRPC stubs
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "UP", "B", "C4", "SIM", "RUF"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["shopkit", "shop", "orders", "inventory", "payments", "cuj"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-q --import-mode=importlib"
+testpaths = ["libs", "services", "tools"]
+
+[tool.coverage.run]
+branch = true
+source = ["shopkit", "orders", "inventory", "payments", "cuj"]
+omit = [
+    "*/main.py",                       # process bootstrap
+    "*/shopkit/observability/telemetry.py",  # exporter wiring, needs a collector
+    "*/shopkit/observability/profiling.py",  # needs a Pyroscope server
+    "*/cuj/prober.py",                 # long-running loop around the tested journey
+]
+
+[tool.coverage.report]
+fail_under = 97
+show_missing = true
+exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:", "\\.\\.\\."]
+
+[tool.pyright]
+include = ["libs/shopkit/src", "services", "tools"]
+exclude = ["**/tests", "libs/contracts"]
+pythonVersion = "3.14"
+typeCheckingMode = "standard"
+reportMissingModuleSource = false
+
+[tool.importlinter]
+root_packages = ["shopkit", "orders", "inventory", "payments"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "orders layering"
+type = "layers"
+layers = ["presentation | infrastructure", "application", "domain"]
+containers = ["orders"]
+exhaustive = false
+
+[[tool.importlinter.contracts]]
+name = "inventory layering"
+type = "layers"
+layers = ["presentation | infrastructure", "application", "domain"]
+containers = ["inventory"]
+exhaustive = false
+
+[[tool.importlinter.contracts]]
+name = "payments layering"
+type = "layers"
+layers = ["presentation | infrastructure", "application", "domain"]
+containers = ["payments"]
+exhaustive = false
+
+# A service never imports another service: they only share contracts (proto) and events.
+[[tool.importlinter.contracts]]
+name = "Services are independent"
+type = "independence"
+modules = ["orders", "inventory", "payments"]
+
+[[tool.importlinter.contracts]]
+name = "Domain layers are framework-free"
+type = "forbidden"
+source_modules = ["orders.domain", "inventory.domain", "payments.domain", "shopkit.domain"]
+forbidden_modules = ["grpc", "boto3", "botocore", "opentelemetry", "pydantic", "dependency_injector", "shop"]
+
+[[tool.importlinter.contracts]]
+name = "Application layers do not know transports or AWS"
+type = "forbidden"
+source_modules = ["orders.application", "inventory.application", "payments.application"]
+forbidden_modules = ["grpc", "boto3", "botocore", "shop"]
+
+[tool.vulture]
+paths = ["libs/shopkit/src", "services", "tools"]
+exclude = ["*/tests/*"]
+min_confidence = 70

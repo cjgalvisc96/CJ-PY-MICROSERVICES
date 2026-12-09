@@ -1,0 +1,22 @@
+# The team-owned half of observability: SLO rules, alerts and dashboards, as plain manifests.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: observability-config
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: platform
+  source:
+    repoURL: http://gitea-http.gitea.svc.cluster.local:3000/gitops/shop.git
+    targetRevision: main
+    path: infra/k8s/observability
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, SkipDryRunOnMissingResource=true]
+    retry:
+      limit: -1
+      backoff: { duration: 15s, factor: 2, maxDuration: 2m }

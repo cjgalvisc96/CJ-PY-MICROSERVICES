@@ -1,0 +1,41 @@
+# Saturation: the one golden signal that warns *before* users notice. These are cause-based
+# tickets, not pages: the SLO alerts page when users are actually hurt.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: saturation
+spec:
+  groups:
+    - name: saturation
+      rules:
+        - alert: RpcServerNearConcurrencyLimit
+          expr: |
+            max by (job, deployment_environment_name) (
+              rpc_server_active_requests / on (job, instance, deployment_environment_name) group_left () rpc_server_concurrency_limit
+            ) > 0.8
+          for: 10m
+          labels: { severity: ticket }
+          annotations:
+            summary: "{{ $labels.job }} ({{ $labels.deployment_environment_name }}) is using {{ $value | humanizePercentage }} of its RPC concurrency"
+            description: Above the limit the server rejects calls with RESOURCE_EXHAUSTED. Add replicas or find the slow dependency.
+            runbook: docs/operations/runbooks.md#saturation
+        - alert: EventQueueBacklog
+          expr: |
+            max by (messaging_destination_name, deployment_environment_name) (messaging_queue_depth) > 100
+          for: 10m
+          labels: { severity: ticket }
+          annotations:
+            summary: "{{ $labels.messaging_destination_name }} has {{ $value }} events waiting"
+            description: The consumer is slower than the producer (or stuck). Orders stay PENDING while this grows.
+            runbook: docs/operations/runbooks.md#saturation
+        - alert: ContainerNearMemoryLimit
+          expr: |
+            max by (namespace, pod, container) (
+              container_memory_working_set_bytes{namespace=~"shop-.*", container!=""}
+              / on (namespace, pod, container) kube_pod_container_resource_limits{resource="memory"}
+            ) > 0.9
+          for: 10m
+          labels: { severity: ticket }
+          annotations:
+            summary: "{{ $labels.namespace }}/{{ $labels.pod }} is at {{ $value | humanizePercentage }} of its memory limit"
+            runbook: docs/operations/runbooks.md#saturation

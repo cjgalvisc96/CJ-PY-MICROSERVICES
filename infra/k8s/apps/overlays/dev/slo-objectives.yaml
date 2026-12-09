@@ -1,0 +1,42 @@
+# SLO targets for dev. The SLIs and burn-rate alerts are generic (infra/k8s/observability/rules);
+# an environment only states how good it promises to be:
+#
+#   slo:objective:ratio  internal target (SLO) — alerts fire on the burn rate against this
+#   slo:sla:ratio        external commitment (SLA) — always looser than the SLO, so the
+#                        team is paged long before a customer is owed anything
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: slo-objectives
+spec:
+  groups:
+    - name: slo-objectives
+      rules:
+        # OrderService RPCs that do not fail with a server-fault status
+        - record: slo:objective:ratio
+          expr: vector(0.99)
+          labels: { slo: orders-availability, deployment_environment_name: dev }
+        - record: slo:sla:ratio
+          expr: vector(0.95)
+          labels: { slo: orders-availability, deployment_environment_name: dev }
+        # PlaceOrder RPCs answered within 1 s
+        - record: slo:objective:ratio
+          expr: vector(0.95)
+          labels: { slo: orders-latency, deployment_environment_name: dev }
+        - record: slo:sla:ratio
+          expr: vector(0.90)
+          labels: { slo: orders-latency, deployment_environment_name: dev }
+        # Synthetic checkout journeys that end in a confirmed order
+        - record: slo:objective:ratio
+          expr: vector(0.95)
+          labels: { slo: checkout-cuj, deployment_environment_name: dev }
+        - record: slo:sla:ratio
+          expr: vector(0.90)
+          labels: { slo: checkout-cuj, deployment_environment_name: dev }
+        # OrderPlaced events payments handles without error
+        - record: slo:objective:ratio
+          expr: vector(0.99)
+          labels: { slo: payments-processing, deployment_environment_name: dev }
+        - record: slo:sla:ratio
+          expr: vector(0.95)
+          labels: { slo: payments-processing, deployment_environment_name: dev }

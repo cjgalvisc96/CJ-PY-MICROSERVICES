@@ -1,0 +1,199 @@
+# Metrics + alerting + dashboards: Prometheus (operator), Alertmanager, Grafana.
+#
+# Application metrics are NOT scraped: services push OTLP to the collector, which forwards to
+# Prometheus' native OTLP endpoint. Exponential histograms land as native histograms.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-prometheus-stack
+spec:
+  project: platform
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    targetRevision: 94.6.0
+    helm:
+      # A values *string* (not valuesObject): Argo CD drops nulls from valuesObject, and the two
+      # `authorization: null` below must reach Helm to unset the chart's default.
+      values: |
+        fullnameOverride: kps
+        # k3s runs the control plane in one process: there is nothing to scrape separately.
+        kubeEtcd: { enabled: false }
+        kubeControllerManager: { enabled: false }
+        kubeScheduler: { enabled: false }
+        kubeProxy: { enabled: false }
+
+        # The chart scrapes the API server and kubelet with a long-lived Secret token. floci's
+        # EKS only trusts projected (short-lived, rotated) tokens, which is the better practice
+        # anyway: authenticate those two jobs with the pod's own projected token instead.
+        kubeApiServer:
+          serviceMonitor:
+            authorization: null
+            scrapeClass: projected-token
+        kubelet:
+          serviceMonitor:
+            authorization: null
+            scrapeClass: projected-token
+
+        prometheus:
+          ingress:
+            enabled: true
+            ingressClassName: traefik
+            hosts: [prometheus.localhost]
+          prometheusSpec:
+            externalUrl: http://prometheus.localhost:8088
+            # SLO compliance is measured over 28 days: keep at least that, and keep it on a volume
+            # so a Prometheus restart does not reset every error budget.
+            retention: 30d
+            retentionSize: 4GB
+            storageSpec:
+              volumeClaimTemplate:
+                spec:
+                  accessModes: [ReadWriteOnce]
+                  resources:
+                    requests:
+                      storage: 5Gi
+            scrapeClasses:
+              - name: projected-token
+                authorization:
+                  credentialsFile: /var/run/secrets/kubernetes.io/serviceaccount/token
+            enableOTLPReceiver: true
+            enableFeatures:
+              - native-histograms
+              - exemplar-storage
+            otlp:
+              # Only these resource attributes become labels on every series. Everything
+              # else stays in target_info, so label cardinality is fixed by this list.
+              promoteResourceAttributes:
+                - deployment.environment.name
+                - service.namespace
+              translationStrategy: UnderscoreEscapingWithSuffixes
+            tsdb:
+              outOfOrderTimeWindow: 5m # pushed samples can arrive slightly out of order
+            # Pick up rules/monitors from every namespace, not only this Helm release.
+            ruleSelectorNilUsesHelmValues: false
+            serviceMonitorSelectorNilUsesHelmValues: false
+            podMonitorSelectorNilUsesHelmValues: false
+            probeSelectorNilUsesHelmValues: false
+            resources:
+              requests: { cpu: 100m, memory: 512Mi }
+              limits: { memory: 2Gi }
+
+        alertmanager:
+          ingress:
+            enabled: true
+            ingressClassName: traefik
+            hosts: [alertmanager.localhost]
+          alertmanagerSpec:
+            externalUrl: http://alertmanager.localhost:8088
+          config:
+            route:
+              receiver: "null"
+              group_by: [alertname, slo, deployment_environment_name]
+              group_wait: 30s
+              group_interval: 5m
+              repeat_interval: 4h
+              routes:
+                # Pages wake someone up; tickets wait for working hours. In the lab both
+                # end in Alertmanager's UI: swap the receivers for PagerDuty/Slack to go live.
+                - matchers: [severity = "page"]
+                  receiver: page
+                - matchers: [severity = "ticket"]
+                  receiver: ticket
+            receivers:
+              - name: "null"
+              - name: page
+              - name: ticket
+            inhibit_rules:
+              # A page for an SLO silences the slower ticket for the same SLO.
+              - source_matchers: [severity = "page"]
+                target_matchers: [severity = "ticket"]
+                equal: [slo, deployment_environment_name]
+
+        grafana:
+          adminPassword: shop-admin # break-glass local login; normal access is SSO
+          env:
+            # Lab only. In a real cluster: envValueFrom a Secret synced by External Secrets.
+            GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET: grafana-sso-lab-secret
+          ingress:
+            enabled: true
+            ingressClassName: traefik
+            hosts: [grafana.localhost]
+          grafana.ini:
+            server:
+              root_url: http://grafana.localhost:8088
+            auth:
+              oauth_allow_insecure_email_lookup: true
+            auth.generic_oauth:
+              enabled: true
+              name: Dex
+              client_id: grafana
+              scopes: openid profile email
+              auth_url: http://dex.localhost:8088/auth
+              token_url: http://dex.localhost:8088/token
+              api_url: http://dex.localhost:8088/userinfo
+              allow_sign_up: true
+              role_attribute_path: "email == 'admin@shop.local' && 'Admin' || 'Viewer'"
+            feature_toggles:
+              enable: traceToProfiles tracesEmbeddedFlameGraph
+          sidecar:
+            dashboards:
+              enabled: true
+              searchNamespace: ALL
+              folderAnnotation: grafana_folder
+              provider:
+                foldersFromFilesStructure: true
+            datasources:
+              uid: prometheus
+              exemplarTraceIdDestinations:
+                datasourceUid: tempo
+                traceIdLabelName: trace_id
+          # Logs, traces and profiles, cross-linked: a log line opens its trace, a span opens
+          # its logs and its flame graph, a latency exemplar opens the trace that produced it.
+          additionalDataSources:
+            - name: Loki
+              uid: loki
+              type: loki
+              url: http://loki.observability.svc.cluster.local:3100
+              jsonData:
+                derivedFields:
+                  - name: trace
+                    matcherType: label
+                    matcherRegex: trace_id
+                    url: "$${__value.raw}"
+                    datasourceUid: tempo
+                    urlDisplayLabel: Open trace
+            - name: Tempo
+              uid: tempo
+              type: tempo
+              url: http://tempo.observability.svc.cluster.local:3200
+              jsonData:
+                tracesToLogsV2:
+                  datasourceUid: loki
+                  spanStartTimeShift: -5m
+                  spanEndTimeShift: 5m
+                  filterByTraceID: false
+                  customQuery: true
+                  query: '{service_name="$${__span.tags["service.name"]}"} | trace_id="$${__trace.traceId}"'
+                tracesToProfiles:
+                  datasourceUid: pyroscope
+                  profileTypeId: process_cpu:cpu:nanoseconds:cpu:nanoseconds
+                  tags:
+                    - { key: service.name, value: service_name }
+                serviceMap:
+                  datasourceUid: prometheus
+                nodeGraph:
+                  enabled: true
+            - name: Pyroscope
+              uid: pyroscope
+              type: grafana-pyroscope-datasource
+              url: http://pyroscope.observability.svc.cluster.local:4040
+          resources:
+            requests: { cpu: 50m, memory: 192Mi }
+            limits: { memory: 512Mi }
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]

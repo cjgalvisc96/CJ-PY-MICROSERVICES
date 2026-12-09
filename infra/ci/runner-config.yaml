@@ -1,0 +1,23 @@
+# Gitea act_runner configuration (docker-compose service `runner`, profile `ci`).
+log:
+  level: info
+runner:
+  file: /data/.runner
+  capacity: 1
+  timeout: 30m
+  labels:
+    # `runs-on: lab` -> a container from the locally built toolbox image (infra/ci/Dockerfile).
+    - "lab:docker://shop/ci:local"
+container:
+  # Host network: jobs reach Gitea (gitea.localhost:8088) and floci ECR (localhost:<FLOCI_PORT>)
+  # exactly like a developer's shell does.
+  network: host
+  # The runner already mounts the host Docker socket into every job (that is how jobs build images).
+  options: >-
+    --add-host=gitea.localhost:127.0.0.1
+    -v shop-ci-uv-cache:/root/.cache/uv
+  valid_volumes:
+    - /var/run/docker.sock
+    - shop-ci-uv-cache
+  # The toolbox image only exists locally: never try to pull it.
+  force_pull: false
