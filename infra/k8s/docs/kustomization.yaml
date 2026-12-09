@@ -4,8 +4,8 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: docs
 resources:
-  - docs.yaml
+- docs.yaml
 images:
-  - name: shop/docs
-    newName: 000000000000.dkr.ecr.us-east-1.amazonaws.com/shop/docs
-    newTag: bootstrap
+- name: shop/docs
+  newName: 000000000000.dkr.ecr.us-east-1.amazonaws.com/shop/docs
+  newTag: ae4b9b0
