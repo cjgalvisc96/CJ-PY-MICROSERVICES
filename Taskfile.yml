@@ -410,9 +410,27 @@ tasks:
       - echo "partition removed - burn rates decay as the windows roll forward"
 
   docs:serve:
-    desc: "Live-reload the documentation at http://localhost:8765 (override with DOCS_PORT=...)"
+    desc: "Live-reload the documentation at http://localhost:8765 (DOCS_PORT=... to change; the next free port is used if it is taken)"
+    env:
+      NO_MKDOCS_2_WARNING: "1"
     cmds:
-      - "{{.PY}} --group docs mkdocs serve --dev-addr 127.0.0.1:{{.DOCS_PORT}}"
+      - |
+        port=$(python3 -c '
+        import socket, sys
+        for port in range(int(sys.argv[1]), int(sys.argv[1]) + 50):
+            with socket.socket() as s:
+                try:
+                    s.bind(("127.0.0.1", port))
+                except OSError:
+                    continue
+                print(port)
+                break
+        else:
+            sys.exit("no free port near " + sys.argv[1])
+        ' {{.DOCS_PORT}})
+        [ "$port" = "{{.DOCS_PORT}}" ] || echo "port {{.DOCS_PORT}} is in use - using $port instead"
+        echo "docs preview: http://localhost:$port"
+        exec {{.PY}} --group docs mkdocs serve --dev-addr "127.0.0.1:$port"
 
   docs:build:
     desc: Build the documentation into .site/ (strict - a broken link or nav entry fails)

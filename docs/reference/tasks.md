@@ -47,7 +47,7 @@ lists them.
 | Task | Does |
 |---|---|
 | `chaos:inventory-down` / `chaos:inventory-up` | game day: partition inventory, then heal |
-| `docs:serve` | live-reload this site at <http://localhost:8765> (`DOCS_PORT` to change it) |
+| `docs:serve` | live-reload this site at <http://localhost:8765> (`DOCS_PORT` to change it; if the port is taken, the next free one is used and printed) |
 | `docs:build` | strict build into `.site/` |
 | `docs:release` | build the docs image, push, pin, commit — published at <http://docs.localhost:8088> |
 | `docs:screenshots -- <group>` | re-capture screenshots with Playwright (`argocd`, `gitea`, `grafana`, `alerting`, `docs`) |
