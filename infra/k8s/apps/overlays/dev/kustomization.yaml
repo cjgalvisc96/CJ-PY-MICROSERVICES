@@ -18,13 +18,13 @@ configMapGenerator:
 images:
 - name: shop/cuj
   newName: 000000000000.dkr.ecr.us-east-1.amazonaws.com/shop/cuj
-  newTag: 1d588c5
+  newTag: ae4b9b0
 - name: shop/inventory
   newName: 000000000000.dkr.ecr.us-east-1.amazonaws.com/shop/inventory
-  newTag: 1d588c5
+  newTag: ae4b9b0
 - name: shop/orders
   newName: 000000000000.dkr.ecr.us-east-1.amazonaws.com/shop/orders
-  newTag: 1d588c5
+  newTag: ae4b9b0
 - name: shop/payments
   newName: 000000000000.dkr.ecr.us-east-1.amazonaws.com/shop/payments
-  newTag: 1d588c5
+  newTag: ae4b9b0
