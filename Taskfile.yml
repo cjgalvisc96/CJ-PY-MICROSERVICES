@@ -8,6 +8,7 @@ vars:
   ENV: '{{.ENV | default "dev"}}'
   AWS_REGION: '{{.AWS_REGION | default "us-east-1"}}'
   FLOCI_PORT: '{{.FLOCI_PORT | default "4566"}}'
+  DOCS_PORT: '{{.DOCS_PORT | default "8765"}}'
   FLOCI_ENDPOINT: "http://localhost:{{.FLOCI_PORT}}"
   ECR_PUSH_REGISTRY: "000000000000.dkr.ecr.{{.AWS_REGION}}.localhost:{{.FLOCI_PORT}}"
   EKS_NODE: "floci-aws-eks-shop"
@@ -409,9 +410,9 @@ tasks:
       - echo "partition removed - burn rates decay as the windows roll forward"
 
   docs:serve:
-    desc: Live-reload the documentation at http://localhost:8000
+    desc: "Live-reload the documentation at http://localhost:8765 (override with DOCS_PORT=...)"
     cmds:
-      - "{{.PY}} --group docs mkdocs serve"
+      - "{{.PY}} --group docs mkdocs serve --dev-addr 127.0.0.1:{{.DOCS_PORT}}"
 
   docs:build:
     desc: Build the documentation into .site/ (strict - a broken link or nav entry fails)

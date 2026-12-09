@@ -44,6 +44,7 @@ Resource names are derived, not configured: with `RESOURCE_PREFIX=shop-dev`, ord
 |---|---|---|
 | `.env` | `FLOCI_PORT` — host port of the AWS emulator | `4566` |
 | `.env` | `FLOCI_VERSION`, `EKS_NODE_INSTANCE_TYPE` | `2.6.0`, `m7i.2xlarge` |
+| `.env` | `DOCS_PORT` — port of `task docs:serve` | `8765` |
 | `Taskfile.yml` | `ENV` — target of `test:cuj`, `logs`, `chaos:*` | `dev` |
 | `Taskfile.yml` | `TAG` — image tag | short commit SHA |
 
