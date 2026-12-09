@@ -8,4 +8,4 @@ resources:
 images:
 - name: shop/docs
   newName: 000000000000.dkr.ecr.us-east-1.amazonaws.com/shop/docs
-  newTag: ae4b9b0
+  newTag: f218de5
