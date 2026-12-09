@@ -8,7 +8,9 @@ on:
     # Deploy commits only move image tags: nothing to build (they also carry [skip ci]).
     paths-ignore:
       - "infra/k8s/apps/overlays/**"
+      - "infra/k8s/docs/kustomization.yaml"
       - "docs/**"
+      - "mkdocs.yml"
       - "**.md"
 
 env:
@@ -26,7 +28,7 @@ jobs:
         run: |
           git init -q .
           git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
-          git fetch -q --depth 1 origin "${{ github.sha }}"
+          git fetch -q origin "${{ github.sha }}"
           git checkout -q FETCH_HEAD
 
       - name: Install dependencies

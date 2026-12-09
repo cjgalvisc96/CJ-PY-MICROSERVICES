@@ -1,0 +1,33 @@
+# Documentation changes -> strict MkDocs build -> image -> pin the tag. Argo CD publishes it at
+# http://docs.localhost:8088. Kept apart from CI/CD so a typo fix does not rebuild the services.
+name: Docs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - "mkdocs.yml"
+      - "infra/docs/**"
+
+env:
+  GIT_AUTHOR_NAME: gitea-actions
+  GIT_AUTHOR_EMAIL: actions@shop.local
+  GIT_COMMITTER_NAME: gitea-actions
+  GIT_COMMITTER_EMAIL: actions@shop.local
+
+jobs:
+  docs:
+    runs-on: lab
+    steps:
+      - name: Checkout
+        run: |
+          git init -q .
+          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
+          git fetch -q origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+
+      - name: Build (strict - broken links fail), push, pin (Argo CD publishes)
+        run: |
+          export FLOCI_PORT="$(docker port shop-floci 4566/tcp | head -1 | sed 's/.*://')"
+          task docs:release

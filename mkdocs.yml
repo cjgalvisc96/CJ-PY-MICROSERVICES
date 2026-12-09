@@ -3,7 +3,7 @@ site_description: gRPC + EventBridge microservices on a local EKS with OpenTelem
 docs_dir: docs
 theme:
   name: material
-  features: [navigation.sections, content.code.copy]
+  features: [navigation.tabs, navigation.sections, navigation.top, search.highlight, content.code.copy]
   palette:
     - scheme: default
       toggle: { icon: material/weather-night, name: Dark mode }
@@ -21,9 +21,24 @@ markdown_extensions:
 nav:
   - Home: index.md
   - Getting started: getting-started.md
-  - Architecture: architecture.md
+  - Architecture:
+      - Overview: architecture.md
+      - Services: services.md
   - Observability: observability.md
   - Delivery: delivery.md
+  - Reference:
+      - gRPC API: reference/api.md
+      - Events: reference/events.md
+      - Configuration: reference/configuration.md
+      - Infrastructure: reference/infrastructure.md
+      - Tasks: reference/tasks.md
+  - Development:
+      - Workflow: development/workflow.md
+      - Testing: development/testing.md
+      - Agent harness: development/agent-harness.md
   - Operations:
       - Runbooks: operations/runbooks.md
+      - Troubleshooting: operations/troubleshooting.md
   - Decisions: adr/README.md
+exclude_docs: |
+  screenshots/capture.py

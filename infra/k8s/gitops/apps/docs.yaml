@@ -1,0 +1,22 @@
+# The documentation site, built with MkDocs and served at http://docs.localhost:8088.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: docs
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: platform
+  source:
+    repoURL: http://gitea-http.gitea.svc.cluster.local:3000/gitops/shop.git
+    targetRevision: main
+    path: infra/k8s/docs
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: docs
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]
+    retry:
+      limit: -1
+      backoff: { duration: 15s, factor: 2, maxDuration: 2m }

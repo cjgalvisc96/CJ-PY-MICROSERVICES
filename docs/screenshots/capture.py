@@ -163,6 +163,12 @@ def capture_alerting(page: Page) -> None:
     shot(page, "grafana-slo-dev", settle=8)
 
 
+def capture_docs(page: Page) -> None:
+    page.set_viewport_size({"width": 1600, "height": 1000})
+    page.goto(url("docs", "/"))
+    shot(page, "docs-site", settle=2)
+
+
 def main() -> None:
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
@@ -176,6 +182,8 @@ def main() -> None:
             capture_grafana(page, context)
         if wanted("alerting"):
             capture_alerting(page)
+        if wanted("docs"):
+            capture_docs(page)
         browser.close()
 
 

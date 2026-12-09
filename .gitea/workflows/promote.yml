@@ -19,7 +19,7 @@ jobs:
         run: |
           git init -q .
           git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
-          git fetch -q --depth 1 origin main
+          git fetch -q origin main
           git checkout -q FETCH_HEAD
 
       # CI has no cluster credentials, so the gate is the SLI itself, read from Prometheus.

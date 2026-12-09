@@ -17,5 +17,6 @@ resources:
   - platform/pyroscope.yaml
   - platform/otel-collector.yaml
   - apps/observability-config.yaml
+  - apps/docs.yaml
   - apps/shop-dev.yaml
   - apps/shop-prod.yaml

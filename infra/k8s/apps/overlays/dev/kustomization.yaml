@@ -2,29 +2,29 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: shop-dev
 resources:
-  - ../../base
-  - slo-objectives.yaml
+- ../../base
+- slo-objectives.yaml
 components:
-  - ../../components/floci
+- ../../components/floci
 configMapGenerator:
-  - name: shop-env
-    behavior: merge
-    literals:
-      - ENVIRONMENT=dev
-      - RESOURCE_PREFIX=shop-dev # bus, queues and tables from infra/terraform/modules/environment
+- behavior: merge
+  literals:
+  - ENVIRONMENT=dev
+  - RESOURCE_PREFIX=shop-dev
+  name: shop-env
 
 # Image tags are the deployment API: CI (or `task release` / `task promote`) rewrites them
 # with `kustomize edit set image`, commits, and Argo CD rolls the change out.
 images:
-  - name: shop/orders
-    newName: 000000000000.dkr.ecr.us-east-1.amazonaws.com/shop/orders
-    newTag: bootstrap
-  - name: shop/inventory
-    newName: 000000000000.dkr.ecr.us-east-1.amazonaws.com/shop/inventory
-    newTag: bootstrap
-  - name: shop/payments
-    newName: 000000000000.dkr.ecr.us-east-1.amazonaws.com/shop/payments
-    newTag: bootstrap
-  - name: shop/cuj
-    newName: 000000000000.dkr.ecr.us-east-1.amazonaws.com/shop/cuj
-    newTag: bootstrap
+- name: shop/cuj
+  newName: 000000000000.dkr.ecr.us-east-1.amazonaws.com/shop/cuj
+  newTag: 1d588c5
+- name: shop/inventory
+  newName: 000000000000.dkr.ecr.us-east-1.amazonaws.com/shop/inventory
+  newTag: 1d588c5
+- name: shop/orders
+  newName: 000000000000.dkr.ecr.us-east-1.amazonaws.com/shop/orders
+  newTag: 1d588c5
+- name: shop/payments
+  newName: 000000000000.dkr.ecr.us-east-1.amazonaws.com/shop/payments
+  newTag: 1d588c5

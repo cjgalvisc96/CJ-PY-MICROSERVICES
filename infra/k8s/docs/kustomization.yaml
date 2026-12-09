@@ -1,0 +1,11 @@
+# The documentation site (docs.localhost:8088), deployed like everything else: an image tag in
+# Git, pulled by Argo CD. `task docs:release` (or the Docs workflow) rewrites the tag.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: docs
+resources:
+  - docs.yaml
+images:
+  - name: shop/docs
+    newName: 000000000000.dkr.ecr.us-east-1.amazonaws.com/shop/docs
+    newTag: bootstrap

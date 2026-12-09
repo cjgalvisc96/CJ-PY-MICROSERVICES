@@ -30,7 +30,7 @@ variable "environments" {
 variable "images" {
   description = "Deployables that get an ECR repository."
   type        = list(string)
-  default     = ["orders", "inventory", "payments", "cuj"]
+  default     = ["orders", "inventory", "payments", "cuj", "docs"]
 }
 
 variable "seed_stock" {

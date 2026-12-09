@@ -29,18 +29,22 @@ task urls        # where everything is
 
 ## Documentation
 
+A MkDocs site: `task docs:serve` locally, or <http://docs.localhost:8088> in the running lab.
+
 - [Getting started](docs/getting-started.md) — prerequisites, `task up`, a guided tour
 - [Architecture](docs/architecture.md) — services, the saga, DDD layout, the event contract
 - [Observability](docs/observability.md) — golden signals, transaction id, SLI/SLO/SLA/CUJ, alerts
 - [Delivery](docs/delivery.md) — GitOps flow, environments, CI/CD, promotion, SSO
-- [Runbooks](docs/operations/runbooks.md) — what to do when an alert fires
+- [Reference](docs/reference/api.md) — gRPC API, events, configuration, infrastructure, tasks
+- [Development](docs/development/workflow.md) — workflow, testing, the agent harness
+- [Runbooks](docs/operations/runbooks.md) and [troubleshooting](docs/operations/troubleshooting.md)
 - [Decisions](docs/adr/README.md) — why it is built this way
 
 ## Everyday commands
 
 | | |
 |---|---|
-| `task check:all` | lint, types, dead code, tests + coverage, architecture, manifests |
+| `task check:all` | lint, types, dead code, tests + coverage, architecture, manifests, docs |
 | `task test:cuj` | run the critical user journeys against `ENV=dev` (default) or `prod` |
 | `task release` | build + push images, pin them in the dev overlay, push — Argo CD deploys |
 | `task promote` | move dev's exact images to prod, gated on the journeys |

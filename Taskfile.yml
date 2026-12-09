@@ -23,6 +23,7 @@ vars:
     infra/k8s/bootstrap
     infra/k8s/gitops
     infra/k8s/observability
+    infra/k8s/docs
     infra/k8s/apps/overlays/dev
     infra/k8s/apps/overlays/prod
 
@@ -115,6 +116,7 @@ tasks:
       - task: check:quality
       - task: check:architecture
       - task: check:manifests
+      - task: docs:build
 
   fix:linter:
     desc: Auto-fix lint issues and format
@@ -157,6 +159,7 @@ tasks:
       - task: platform:wait
       - task: gitea:ship
       - task: release
+      - task: docs:release
       - task: urls
 
   down:
@@ -331,8 +334,20 @@ tasks:
           git commit -q -m "deploy: {{.TAG}} to {{.ENV}} [skip ci]"
           echo "committed: deploy {{.TAG}} to {{.ENV}}"
         fi
-        git push -f "{{.GITEA_REMOTE}}" HEAD:main
+        task git:publish
         echo "Argo CD will roll shop-{{.ENV}} to {{.TAG}} within ~30s  ->  http://argocd.{{.LAB_URL_SUFFIX}}/applications/shop-{{.ENV}}"
+
+  git:publish:
+    desc: Push HEAD to Gitea main; if someone (another pipeline) got there first, rebase onto it and retry
+    internal: true
+    cmds:
+      - |
+        set -euo pipefail
+        for attempt in 1 2 3; do
+          git push -q "{{.GITEA_REMOTE}}" HEAD:main 2>/dev/null && exit 0
+          git pull -q --rebase "{{.GITEA_REMOTE}}" main
+        done
+        echo "could not push to Gitea after 3 attempts (unrelated history? run 'task gitea:ship' once)" >&2; exit 1
 
   ci:runner:
     desc: Start the Gitea Actions runner (so a push to Gitea runs .gitea/workflows/ci-cd.yml)
@@ -362,6 +377,7 @@ tasks:
           Gitea          http://gitea.{{.LAB_URL_SUFFIX}}         (Sign in with dex)
           Prometheus     http://prometheus.{{.LAB_URL_SUFFIX}}
           Alertmanager   http://alertmanager.{{.LAB_URL_SUFFIX}}
+          Documentation  http://docs.{{.LAB_URL_SUFFIX}}
 
           Dashboards     http://grafana.{{.LAB_URL_SUFFIX}}/d/shop-golden-signals
                          http://grafana.{{.LAB_URL_SUFFIX}}/d/shop-slo
@@ -394,14 +410,42 @@ tasks:
       - echo "partition removed - burn rates decay as the windows roll forward"
 
   docs:serve:
-    desc: Serve the documentation at http://localhost:8000
+    desc: Live-reload the documentation at http://localhost:8000
     cmds:
-      - uvx --with mkdocs-material mkdocs serve
+      - "{{.PY}} --group docs mkdocs serve"
 
   docs:build:
-    desc: Build the documentation (fails on broken links)
+    desc: Build the documentation into .site/ (strict - a broken link or nav entry fails)
+    env:
+      NO_MKDOCS_2_WARNING: "1"
     cmds:
-      - uvx --with mkdocs-material mkdocs build --strict -q -d {{.ROOT_DIR}}/.site
+      - "{{.PY}} --group docs mkdocs build --strict -q -d {{.ROOT_DIR}}/.site"
+
+  docs:image:
+    desc: Build the documentation image (nginx + the rendered site), tagged TAG
+    cmds:
+      - task: docs:build
+      - docker build -q -f infra/docs/Dockerfile -t "shop/docs:{{.TAG}}" . >/dev/null
+      - echo "build shop/docs:{{.TAG}}"
+
+  docs:release:
+    desc: "Publish the docs: build + push the image, pin it in infra/k8s/docs, commit, push. Argo CD serves it at docs.localhost"
+    cmds:
+      - task: docs:image
+      - task: images:push
+        vars: { IMAGES: docs }
+      - |
+        set -euo pipefail
+        ( cd infra/k8s/docs && kustomize edit set image "shop/docs=000000000000.dkr.ecr.{{.AWS_REGION}}.amazonaws.com/shop/docs:{{.TAG}}" )
+        if git diff --quiet -- infra/k8s/docs; then
+          echo "docs already pinned to {{.TAG}}"
+        else
+          git add infra/k8s/docs/kustomization.yaml
+          git commit -q -m "deploy: docs {{.TAG}} [skip ci]"
+          echo "committed: deploy docs {{.TAG}}"
+        fi
+        task git:publish
+        echo "Argo CD will publish it within ~30s  ->  http://docs.{{.LAB_URL_SUFFIX}}"
 
   docs:screenshots:
     desc: Re-capture the documentation screenshots from the running lab (Playwright)
