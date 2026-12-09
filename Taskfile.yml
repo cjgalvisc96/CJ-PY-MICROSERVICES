@@ -339,7 +339,6 @@ tasks:
 
   git:publish:
     desc: Push HEAD to Gitea main; if someone (another pipeline) got there first, rebase onto it and retry
-    internal: true
     cmds:
       - |
         set -euo pipefail
