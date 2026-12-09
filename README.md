@@ -162,6 +162,8 @@ All of them: [task reference](docs/reference/tasks.md).
 
 Browse it at <http://docs.localhost:8088> (running lab) or `task docs:serve`.
 
+![The documentation site](docs/screenshots/docs-site.png)
+
 | | |
 |---|---|
 | [Getting started](docs/getting-started.md) | prerequisites, `task up`, a guided tour |

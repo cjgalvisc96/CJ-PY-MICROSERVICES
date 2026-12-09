@@ -68,6 +68,15 @@ pipeline's last two steps. Start the runner with `task ci:runner`.
 
 ![Pipeline runs](screenshots/gitea-actions.png)
 
+## The documentation is delivered the same way
+
+`.gitea/workflows/docs.yml` runs when `docs/` or `mkdocs.yml` change: a strict MkDocs build
+(a broken link fails it), an nginx image with the rendered site, and a commit that pins the tag
+in `infra/k8s/docs`. Argo CD serves it at <http://docs.localhost:8088>. Locally:
+`task docs:serve` to preview, `task docs:release` to publish.
+
+![The documentation site](screenshots/docs-site.png)
+
 ## Promotion
 
 Prod receives **the images that ran in dev**, never a rebuild.
