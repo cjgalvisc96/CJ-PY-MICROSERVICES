@@ -2,9 +2,9 @@
 
 from typing import Any
 
+from orders.application.commands import PlaceOrderCommand
 from orders.application.dto import OrderLineInput, OrderOutput, PlaceOrderInput
-from orders.application.get_order import GetOrderQuery
-from orders.application.place_order import PlaceOrderCommand
+from orders.application.queries import GetOrderQuery
 from shop.orders.v1 import orders_pb2, orders_pb2_grpc
 
 SERVICE_NAME = orders_pb2.DESCRIPTOR.services_by_name["OrderService"].full_name

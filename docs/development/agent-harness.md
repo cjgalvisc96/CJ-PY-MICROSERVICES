@@ -5,15 +5,18 @@ rules a reviewer would enforce.
 
 | Path | What it is |
 |---|---|
-| `CLAUDE.md` | entry point: what the repo is, the commands, where the rules are |
-| `.claude/rules/architecture.md` | layers, service independence, contracts, telemetry rules |
-| `.claude/rules/coding-style.md` | conventions for use cases, errors, logging, async |
-| `.claude/rules/testing.md` | what to test at each layer, fakes, the coverage gate |
-| `.claude/skills/add-service/` | step-by-step: every place a new service touches |
-| `.claude/skills/add-use-case/` | step-by-step: a command or query end to end |
-| `.claude/commands/quality-gate.md` | `/quality-gate`: run the gate and fix what fails |
-| `.agents/README.md` | the roles and how work moves between them |
-| `.agents/<role>/role.md` | one file per role: mission, responsibilities, boundaries, definition of done |
+| `AGENTS.md` | entry point: what the repo is, the commands, where the rules are |
+| `.harness/rules/architecture.md` | layers, service independence, contracts, telemetry rules |
+| `.harness/rules/coding-style.md` | conventions for use cases, errors, logging, async |
+| `.harness/rules/testing.md` | what to test at each layer, fakes, the coverage gate |
+| `.harness/skills/add-service/` | step-by-step: every place a new service touches |
+| `.harness/skills/add-use-case/` | step-by-step: a command or query end to end |
+| `.harness/commands/quality-gate.md` | `/quality-gate`: run the gate and fix what fails |
+| `.harness/README.md` | the roles and how work moves between them |
+| `.harness/<role>/role.md` | one file per role: mission, responsibilities, boundaries, definition of done |
+
+Nothing in `.harness/` is specific to one tool. `CLAUDE.md` and `.claude/{rules,skills,commands}` are
+symlinks into it; support another tool by adding a link, not a copy.
 
 ## Roles
 

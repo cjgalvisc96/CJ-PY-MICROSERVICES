@@ -2,10 +2,10 @@
 
 from collections.abc import Callable
 
+from inventory.domain.entities import StockItem
 from inventory.domain.exceptions import ConcurrentUpdateError, UnknownSkuError
 from inventory.domain.repositories import StockRepository
-from inventory.domain.stock_item import StockItem
-from shopkit.domain import DependencyError
+from shopkit.domain.exceptions import DependencyError
 
 _MAX_ATTEMPTS = 5
 

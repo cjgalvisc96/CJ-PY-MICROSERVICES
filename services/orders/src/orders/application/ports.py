@@ -2,7 +2,7 @@
 
 from typing import Protocol
 
-from orders.domain.value_objects import OrderId, OrderLine
+from orders.domain.entities import OrderId, OrderLine
 
 
 class InventoryGateway(Protocol):

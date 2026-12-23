@@ -24,7 +24,7 @@ installed together in editable mode.
 |---|---|
 | change a business rule | the aggregate in `services/<svc>/src/<svc>/domain/` and its test |
 | add an operation | a use case in `application/`, wired in `container.py`, exposed in `presentation/` |
-| talk to something new (a table, an API) | a **port** (protocol) in `application/ports.py` or `domain/repositories.py`, an adapter in `infrastructure/`, a fake in `tests/fakes.py` |
+| talk to something new (a table, an API) | a **port** in `application/ports.py` or `domain/repositories.py`, an adapter in `infrastructure/`, a fake in `tests/support/fakes.py` |
 | change a gRPC contract | `proto/…`, then `task proto:gen`; additive changes only |
 | publish or consume an event | see [Events → Adding an event](../reference/events.md#adding-an-event) |
 | change behaviour common to all services | `libs/shopkit` — keep it free of business logic |
@@ -40,7 +40,7 @@ installed together in editable mode.
 | format and lint | ruff |
 | types | pyright (standard mode, whole workspace) |
 | no dead code | vulture |
-| layers point inwards; services do not import each other; domain has no frameworks; application has no gRPC/boto3 | import-linter (six contracts) |
+| layers point inwards; services do not import each other; domain has no frameworks; application has no gRPC/boto3 | import-linter (seven contracts) and `tests/architecture` |
 | ≥ 97 % coverage | pytest-cov |
 | generated stubs match `proto/` | `task proto:check` |
 | manifests render, Terraform validates, docs build | `task check:manifests`, `task docs:build` |
@@ -62,8 +62,8 @@ installed together in editable mode.
 
 ## Adding a service
 
-The `add-service` skill (`.claude/skills/add-service/SKILL.md`) lists every place a new
+The `add-service` skill (`.harness/skills/add-service/SKILL.md`) lists every place a new
 deployable touches. In short: workspace package with the four layers; proto and stubs if it has
 an API; `IMAGES` in the Taskfile; ECR repository, queues and tables in Terraform; a base
-manifest and an image entry in both overlays; three import-linter contracts; an SLO if users
+manifest and an image entry in both overlays; the import-linter contracts; an SLO if users
 depend on it.

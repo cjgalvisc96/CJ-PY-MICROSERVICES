@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from inventory.application.release_stock import ReleaseStockCommand
+from inventory.application.commands import ReleaseStockCommand
 from shopkit.messaging.sqs import EventHandler
 
 

@@ -1,4 +1,4 @@
-from shopkit.domain import ConflictError, EntityNotFoundError
+from shopkit.domain.exceptions import ConflictError, EntityNotFoundError
 
 
 class InsufficientStockError(ConflictError):

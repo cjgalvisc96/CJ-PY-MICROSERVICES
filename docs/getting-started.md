@@ -67,6 +67,7 @@ One identity for everything (Dex): **`admin@shop.local` / `shop-admin`**.
 task env:create      # uv sync
 task check:all       # everything CI runs
 task test:unit -- -k place_order
+task test:all
 task proto:gen       # after editing proto/
 ```
 

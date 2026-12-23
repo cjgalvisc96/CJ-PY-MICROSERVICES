@@ -1,10 +1,15 @@
-from typing import Protocol
+from abc import ABC, abstractmethod
+from typing import TYPE_CHECKING
 
-from orders.domain.order import Order
-from orders.domain.value_objects import OrderId
+if TYPE_CHECKING:
+    from orders.domain.entities import Order, OrderId
 
 
-class OrderRepository(Protocol):
+class OrderRepository(ABC):
+    """Port: persistence of Order aggregates."""
+
+    @abstractmethod
     async def get(self, order_id: OrderId) -> Order | None: ...
 
+    @abstractmethod
     async def save(self, order: Order) -> None: ...

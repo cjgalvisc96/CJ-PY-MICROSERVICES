@@ -1,20 +1,24 @@
 """Repository ports — the domain depends on these interfaces, not on DynamoDB."""
 
-from typing import Protocol
+from abc import ABC, abstractmethod
+from typing import TYPE_CHECKING
 
-from inventory.domain.reservation import Reservation
-from inventory.domain.stock_item import StockItem
+if TYPE_CHECKING:
+    from inventory.domain.entities import Reservation, StockItem
 
 
-class StockRepository(Protocol):
+class StockRepository(ABC):
+    @abstractmethod
     async def get(self, sku: str) -> StockItem | None: ...
 
+    @abstractmethod
     async def save(self, item: StockItem) -> None:
         """Raises ConcurrentUpdateError if the item changed since it was loaded."""
-        ...
 
 
-class ReservationRepository(Protocol):
+class ReservationRepository(ABC):
+    @abstractmethod
     async def get(self, order_id: str) -> Reservation | None: ...
 
+    @abstractmethod
     async def save(self, reservation: Reservation) -> None: ...

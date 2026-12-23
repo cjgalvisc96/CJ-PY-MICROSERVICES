@@ -5,7 +5,7 @@ These payloads are a public contract: add fields, never rename or remove them.
 
 from dataclasses import dataclass
 
-from shopkit.domain import DomainEvent
+from shopkit.domain.events import DomainEvent
 
 
 @dataclass(frozen=True, kw_only=True)

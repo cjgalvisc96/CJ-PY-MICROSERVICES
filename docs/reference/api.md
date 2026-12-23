@@ -13,6 +13,9 @@ are generated (`task proto:gen`) and CI fails if they are stale (`task proto:che
 `order`: `order_id`, `customer_id`, `lines[]`, `total_cents`, `currency`, `status`
 (`ORDER_STATUS_PENDING` · `CONFIRMED` · `REJECTED`), `rejection_reason`.
 
+An `order_id` has the form `order-<uuid>`. Treat it as opaque; any other format is refused with
+`INVALID_ARGUMENT`.
+
 `PlaceOrder` returns as soon as stock is reserved, with status `PENDING`. Poll `GetOrder` until
 the status settles — payment is asynchronous.
 
@@ -39,7 +42,7 @@ statuses by hand, and internal error text never reaches the client.
 
 | Status | When | Burns the error budget |
 |---|---|---|
-| `INVALID_ARGUMENT` | empty order, non-positive quantity, unknown SKU in an order | no |
+| `INVALID_ARGUMENT` | empty order, non-positive quantity, unknown SKU in an order, malformed order id | no |
 | `NOT_FOUND` | `GetOrder` / `GetStock` for something that does not exist | no |
 | `FAILED_PRECONDITION` | not enough stock | no |
 | `UNAVAILABLE` | a dependency (inventory, AWS) cannot be reached | **yes** |

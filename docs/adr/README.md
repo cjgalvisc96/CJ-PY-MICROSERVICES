@@ -65,3 +65,10 @@ latency is not AWS latency — the latency SLO threshold is sized for the lab.
 
 So that `task up` is the whole installation. **Never** do this outside a lab; see the
 replacement table in [Delivery](../delivery.md#from-lab-to-real-aws).
+
+## 11. Aggregate ids carry a prefix
+
+An id is `order-<uuid>` or `payment-<uuid>`, so a log line, a DynamoDB key or an event says what
+it identifies, and one aggregate's id is never accepted as another's. **Cost:** bare-UUID ids
+stored before this change are refused, and events in flight that carry them end in the DLQ:
+drain the queues and recreate or migrate the `orders` and `payments` tables when deploying it.

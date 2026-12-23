@@ -11,12 +11,15 @@ lists them.
 | `check:linter` / `fix:linter` | ruff lint + format check / auto-fix |
 | `check:types` | pyright |
 | `check:deadcode` | vulture |
-| `check:architecture` | import-linter: layering and service independence |
-| `test:unit -- <pytest args>` | the test suite (no Docker, no network) |
+| `check:architecture` | import-linter (layering, service independence) and `tests/architecture` |
+| `test:unit -- <pytest args>` | the unit tests |
+| `test:integration -- <pytest args>` | adapters, in-process gRPC, wiring, journeys (no Docker, no network) |
+| `test:all -- <pytest args>` | the whole suite |
 | `test:coverage` | the suite with the ≥ 97 % gate |
 | `check:quality` | linter + types + dead code + coverage |
 | `check:kustomize` / `check:terraform` / `check:manifests` | render every kustomization / validate Terraform / both |
 | `check:all` | quality + architecture + manifests + docs build — **run before pushing** |
+| `clean:cache` | remove the virtualenv and tool caches |
 | `proto:gen` / `proto:check` | regenerate stubs / fail if they are stale |
 
 ## Lab lifecycle

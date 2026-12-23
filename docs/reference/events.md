@@ -14,6 +14,7 @@ subscription forwards matching events to the consumer's SQS queue.
 | `PaymentDeclined` | `shop.payments` | `order_id`, `payment_id`, `reason` | orders |
 
 Payloads are a public contract: **add fields, never rename or remove them.**
+Ids are opaque strings with a prefix that says what they identify: `order-<uuid>`, `payment-<uuid>`.
 
 ## Envelope
 

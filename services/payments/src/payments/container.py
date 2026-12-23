@@ -1,31 +1,19 @@
-"""Wires the payments service; the only module allowed to import across all layers."""
+"""Wires the payments service; with ``main.py``, the only module allowed to import every layer."""
 
 from dependency_injector import containers, providers
 
-from payments.application.process_payment import ProcessPaymentCommand
-from payments.infrastructure.dynamo import DynamoPaymentRepository
+from payments.application.commands import ProcessPaymentCommand
+from payments.config import Settings
+from payments.infrastructure.repositories import DynamoPaymentRepository
 from payments.presentation.event_handlers import build_handlers
-from shopkit.aws import aws_client, dynamo_table
-from shopkit.messaging.eventbridge import EventBridgePublisher
+from shopkit.aws import dynamo_table
+from shopkit.container import SharedContainer
 from shopkit.messaging.sqs import SqsConsumer
-from shopkit.observability.metrics import GoldenSignals
 
 
 class PaymentsContainer(containers.DeclarativeContainer):
     config = providers.Configuration()
-
-    signals = providers.Singleton(GoldenSignals)
-    sqs = providers.Singleton(
-        aws_client, "sqs", region=config.aws_region, endpoint_url=config.aws_endpoint_url
-    )
-    event_publisher = providers.Singleton(
-        EventBridgePublisher,
-        providers.Singleton(
-            aws_client, "events", region=config.aws_region, endpoint_url=config.aws_endpoint_url
-        ),
-        bus_name=config.event_bus_name,
-        source=config.event_source,
-    )
+    shared = providers.Container(SharedContainer, config=config)
 
     payment_repository = providers.Singleton(
         DynamoPaymentRepository,
@@ -37,18 +25,24 @@ class PaymentsContainer(containers.DeclarativeContainer):
         ),
     )
 
-    process_payment = providers.Factory(
+    process_payment_command = providers.Factory(
         ProcessPaymentCommand,
         repository=payment_repository,
-        publisher=event_publisher,
+        publisher=shared.event_publisher,
         approval_limit_cents=config.approval_limit_cents,
     )
 
     order_events_consumer = providers.Singleton(
         SqsConsumer,
-        sqs,
+        shared.sqs_client,
         queue_name=config.consumer_queue,
-        handlers=providers.Factory(build_handlers, process_payment=process_payment),
-        signals=signals,
+        handlers=providers.Factory(build_handlers, process_payment=process_payment_command),
+        signals=shared.signals,
         concurrency=config.consumer_concurrency,
     )
+
+
+def build_container(settings: Settings) -> PaymentsContainer:
+    container = PaymentsContainer()
+    container.config.from_dict(settings.model_dump())
+    return container

@@ -80,9 +80,10 @@ tasks:
       - "{{.PY}} vulture"
 
   check:architecture:
-    desc: DDD layering + service-independence contracts (import-linter)
+    desc: DDD layering + service-independence contracts (import-linter) and tests/architecture
     cmds:
       - "{{.PY}} lint-imports"
+      - "{{.PY}} pytest tests/architecture -n0"
 
   check:kustomize:
     desc: Render every kustomization (no cluster needed)
@@ -126,7 +127,17 @@ tasks:
       - "{{.PY}} ruff format ."
 
   test:unit:
-    desc: Run the test suite (no Docker, no network)
+    desc: Run the unit tests - domain, use cases, presentation, against in-memory fakes
+    cmds:
+      - "{{.PY}} pytest libs/*/tests/unit services/*/tests/unit {{.CLI_ARGS}}"
+
+  test:integration:
+    desc: Run the integration tests - adapters, in-process gRPC, wiring, journeys (no Docker, no network)
+    cmds:
+      - "{{.PY}} pytest libs/*/tests/integration services/*/tests/integration tools/*/tests/integration {{.CLI_ARGS}}"
+
+  test:all:
+    desc: Run the whole suite (unit + integration + architecture)
     cmds:
       - "{{.PY}} pytest {{.CLI_ARGS}}"
 
@@ -147,6 +158,12 @@ tasks:
         kubectl -n "$ns" delete pod cuj-gate --ignore-not-found --wait >/dev/null
         kubectl -n "$ns" run cuj-gate --image="$image" --restart=Never --rm -i --quiet \
           --env=ORDERS_TARGET=dns:///orders:50051 --command -- cuj-check
+
+  clean:cache:
+    desc: Remove the virtualenv and every Python/tooling cache
+    cmds:
+      - rm -rf .venv .pytest_cache .ruff_cache .import_linter_cache .coverage coverage.xml htmlcov .site
+      - find . -type d -name __pycache__ -not -path './.git/*' -prune -exec rm -rf {} +
 
   # ── Lab lifecycle ────────────────────────────────────────────────────────────
   up:

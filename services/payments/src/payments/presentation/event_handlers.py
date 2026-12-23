@@ -2,7 +2,8 @@
 
 from typing import Any
 
-from payments.application.process_payment import ProcessPaymentCommand, ProcessPaymentInput
+from payments.application.commands import ProcessPaymentCommand
+from payments.application.dto import ProcessPaymentInput
 from shopkit.messaging.sqs import EventHandler
 
 

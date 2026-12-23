@@ -43,6 +43,7 @@ test = [
     "pytest-asyncio>=0.24",
     "pytest-cov>=6.0",
     "pytest-randomly>=3.16",  # randomized order: no test may depend on another
+    "pytest-xdist>=3.6",       # parallel test execution (-n)
 ]
 
 [tool.ruff]
@@ -59,8 +60,10 @@ known-first-party = ["shopkit", "shop", "orders", "inventory", "payments", "cuj"
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-addopts = "-q --import-mode=importlib"
-testpaths = ["libs", "services", "tools"]
+# Parallel by default (4 workers); --dist loadscope keeps a test module on one worker. Override per
+# run with `-n0` (serial, for debugging).
+addopts = "-q --import-mode=importlib -n 4 --dist loadscope"
+testpaths = ["libs", "services", "tools", "tests"]
 
 [tool.coverage.run]
 branch = true
@@ -126,6 +129,13 @@ name = "Application layers do not know transports or AWS"
 type = "forbidden"
 source_modules = ["orders.application", "inventory.application", "payments.application"]
 forbidden_modules = ["grpc", "boto3", "botocore", "shop"]
+
+# The kernel is shared by every service, so it depends on none of them.
+[[tool.importlinter.contracts]]
+name = "Shared kernel does not import services"
+type = "forbidden"
+source_modules = ["shopkit"]
+forbidden_modules = ["orders", "inventory", "payments"]
 
 [tool.vulture]
 paths = ["libs/shopkit/src", "services", "tools"]

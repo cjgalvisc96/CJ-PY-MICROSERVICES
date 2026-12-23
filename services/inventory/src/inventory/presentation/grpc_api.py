@@ -2,9 +2,9 @@
 
 from typing import Any
 
+from inventory.application.commands import ReserveStockCommand
 from inventory.application.dto import StockLineInput
-from inventory.application.get_stock import GetStockQuery
-from inventory.application.reserve_stock import ReserveStockCommand
+from inventory.application.queries import GetStockQuery
 from shop.inventory.v1 import inventory_pb2, inventory_pb2_grpc
 
 SERVICE_NAME = inventory_pb2.DESCRIPTOR.services_by_name["InventoryService"].full_name

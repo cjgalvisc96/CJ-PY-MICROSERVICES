@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from shopkit.domain import DomainEvent
+from shopkit.domain.events import DomainEvent
 
 
 @dataclass(frozen=True, kw_only=True)

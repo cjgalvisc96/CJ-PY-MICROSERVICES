@@ -3,7 +3,7 @@ import asyncio
 import grpc
 
 from orders.config import Settings
-from orders.container import OrdersContainer
+from orders.container import build_container
 from orders.presentation.grpc_api import SERVICE_NAME
 from shop.orders.v1 import orders_pb2_grpc
 from shopkit.runtime import bootstrap, serve
@@ -12,8 +12,7 @@ from shopkit.runtime import bootstrap, serve
 def main() -> None:
     settings = Settings()
     bootstrap(settings)
-    container = OrdersContainer()
-    container.config.from_dict(settings.model_dump())
+    container = build_container(settings)
 
     def register(server: grpc.aio.Server) -> list[str]:
         orders_pb2_grpc.add_OrderServiceServicer_to_server(container.servicer(), server)
@@ -22,7 +21,7 @@ def main() -> None:
     asyncio.run(
         serve(
             settings,
-            container.signals(),
+            container.shared.signals(),
             register=register,
             consumers=[container.payment_events_consumer()],
         )

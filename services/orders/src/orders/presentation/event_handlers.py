@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from orders.application.settle_order import ConfirmOrderCommand, RejectOrderCommand
+from orders.application.commands import ConfirmOrderCommand, RejectOrderCommand
 from shopkit.messaging.sqs import EventHandler
 
 

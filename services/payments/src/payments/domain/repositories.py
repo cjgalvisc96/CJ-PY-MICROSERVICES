@@ -1,9 +1,15 @@
-from typing import Protocol
+from abc import ABC, abstractmethod
+from typing import TYPE_CHECKING
 
-from payments.domain.payment import Payment
+if TYPE_CHECKING:
+    from payments.domain.entities import Payment
 
 
-class PaymentRepository(Protocol):
+class PaymentRepository(ABC):
+    """Port: persistence of Payment aggregates, one per order."""
+
+    @abstractmethod
     async def get_by_order(self, order_id: str) -> Payment | None: ...
 
+    @abstractmethod
     async def save(self, payment: Payment) -> None: ...

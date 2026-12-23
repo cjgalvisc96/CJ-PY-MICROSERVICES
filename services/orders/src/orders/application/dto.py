@@ -1,6 +1,10 @@
-from dataclasses import dataclass
+"""Inputs and outputs of the orders use cases — the application boundary."""
 
-from orders.domain.order import Order
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from orders.domain.entities import Order
 
 
 @dataclass(frozen=True, slots=True)

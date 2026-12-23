@@ -51,6 +51,7 @@ proto/                    gRPC contracts (source of truth)
 libs/contracts/           generated stubs (task proto:gen)
 libs/shopkit/             shared kernel: DDD building blocks, gRPC + messaging + telemetry plumbing
 services/{orders,inventory,payments}/
+tests/architecture/       service boundaries, checked for whatever services exist
 tools/cuj/                critical user journeys: release gate + in-cluster prober
 infra/terraform/          AWS resources (applied to floci)
 infra/k8s/bootstrap/      what must exist before Argo CD (namespace, DNS rewrite, Argo values)
@@ -68,20 +69,24 @@ Every service has the same four layers. Dependencies point inwards only, and
 
 ```
 services/orders/src/orders/
-  domain/           Order aggregate, value objects, domain events, repository protocol
-  application/      use cases (PlaceOrder, ConfirmOrder, RejectOrder, GetOrder) + ports
-  infrastructure/   DynamoDB repository, inventory gRPC gateway
+  domain/           entities.py, events.py, exceptions.py, repositories.py (port)
+  application/      commands.py, queries.py, dto.py, ports.py, lookup.py
+  infrastructure/   repositories.py (DynamoDB), gateways.py (inventory over gRPC)
   presentation/     gRPC servicer, event handlers
-  container.py      wiring (dependency-injector)
+  container.py      wiring (dependency-injector), build_container(settings)
   config.py         settings from environment variables
   main.py           process entry point
 ```
+
+Each layer has one file per kind of thing, and names are imported from the module that defines
+them. What every service needs from AWS and telemetry is wired once, in `shopkit/container.py`.
 
 | Rule (import-linter contract) | Why |
 |---|---|
 | `presentation`, `infrastructure` → `application` → `domain` | the domain is testable without gRPC, AWS or a database |
 | services are independent | a service can be changed, deployed and scaled alone |
 | domain is framework-free | business rules do not break on a library upgrade |
+| the shared kernel imports no service | `shopkit` stays free of business concepts |
 | application knows no transport and no AWS | use cases depend on ports; adapters are swappable (and faked in tests) |
 
 Services integrate only through **contracts**: protobuf for calls, event names + payloads for
