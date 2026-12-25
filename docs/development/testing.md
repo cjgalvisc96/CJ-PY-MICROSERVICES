@@ -16,7 +16,7 @@ No Docker, no network, no AWS account: every test runs in-process.
 |---|---|---|
 | Unit | `<package>/tests/unit` | domain, use cases and presentation, with in-memory fakes |
 | Integration | `<package>/tests/integration` | adapters, in-process gRPC, container wiring, journeys |
-| Architecture | `tests/architecture` | services never import each other, `shopkit` never imports a service, and every service is in the import-linter contracts |
+| Architecture | `tests/architecture` | services never import each other, `shopkit` never imports a service, and every service is in the import-linter contracts; every task, link and skill the documents name exists |
 
 ## What is tested where
 

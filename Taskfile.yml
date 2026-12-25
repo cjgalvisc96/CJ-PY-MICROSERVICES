@@ -13,10 +13,18 @@ vars:
   ECR_PUSH_REGISTRY: "000000000000.dkr.ecr.{{.AWS_REGION}}.localhost:{{.FLOCI_PORT}}"
   EKS_NODE: "floci-aws-eks-shop"
   TF_DIR: "infra/terraform/local"
+  # renovate: datasource=helm depName=argo-cd registryUrl=https://argoproj.github.io/argo-helm
   ARGOCD_CHART_VERSION: "10.20.6"
   LAB_URL_SUFFIX: "localhost:8088"
   GITEA_REMOTE: "http://gitops:gitops-admin1@gitea.{{.LAB_URL_SUFFIX}}/gitops/shop.git"
   IMAGES: "orders inventory payments cuj"
+  # One scanner for dependencies, secrets, build files, manifests and images. Its input is piped in,
+  # not mounted: a CI job talks to the host's Docker daemon, which cannot see the job's files.
+  # renovate: datasource=docker depName=docker.io/aquasec/trivy
+  TRIVY_VERSION: "0.77.0"
+  TRIVY: "docker run --rm -i -v trivy-cache:/root/.cache --entrypoint sh docker.io/aquasec/trivy:{{.TRIVY_VERSION}}"
+  # The in-memory scan cache lets scans run in parallel; the vulnerability database stays on disk.
+  TRIVY_FLAGS: "--quiet --cache-backend memory --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1"
   # Image tag = the commit it was built from. Override with TAG=... on the command line.
   TAG:
     sh: git rev-parse --short HEAD 2>/dev/null || echo dev
@@ -40,6 +48,7 @@ silent: true
 tasks:
   default:
     desc: List available tasks
+    aliases: [help]
     cmds:
       - task --list-all
 
@@ -79,8 +88,47 @@ tasks:
     cmds:
       - "{{.PY}} vulture"
 
+  check:sast:
+    desc: Look for insecure Python code - injection, weak crypto, unsafe calls (bandit)
+    cmds:
+      - "{{.PY}} bandit --quiet --configfile pyproject.toml --recursive libs/shopkit/src services tools"
+
+  check:security:
+    desc: Scan dependencies for known vulnerabilities, and the files for secrets and misconfiguration (trivy)
+    cmds:
+      # What Git sees: committed files and new ones, never .env or the Terraform state.
+      - |
+        set -euo pipefail
+        git ls-files -z --cached --others --exclude-standard | { xargs -0 ls -d 2>/dev/null || true; } \
+          | tar -c -T - \
+          | {{.TRIVY}} -c 'mkdir /src && cd /src && tar -x && trivy fs {{.TRIVY_FLAGS}} --ignorefile .trivyignore.yaml --scanners vuln,secret,misconfig .'
+
+  check:image:
+    desc: Build every service image and scan it (trivy)
+    cmds:
+      - task: images:build
+        vars: { TAG: scan }
+      - "{{.TRIVY}} -c 'trivy image --quiet --download-db-only'"
+      - task: images:scan
+
+  images:scan:
+    internal: true
+    deps:
+      - for: { var: IMAGES }
+        task: image:scan
+        vars: { IMAGE: "{{.ITEM}}" }
+
+  image:scan:
+    internal: true
+    cmds:
+      - |
+        set -euo pipefail
+        docker save "shop/{{.IMAGE}}:scan" \
+          | {{.TRIVY}} -c 'cat >/tmp/image.tar && trivy image {{.TRIVY_FLAGS}} --skip-db-update --scanners vuln --input /tmp/image.tar'
+        echo "shop/{{.IMAGE}}: no known vulnerabilities to fix"
+
   check:architecture:
-    desc: DDD layering + service-independence contracts (import-linter) and tests/architecture
+    desc: DDD layering + service-independence contracts (import-linter) and tests/architecture (service boundaries, agent harness)
     cmds:
       - "{{.PY}} lint-imports"
       - "{{.PY}} pytest tests/architecture -n0"
@@ -105,15 +153,16 @@ tasks:
       - task: check:terraform
 
   check:quality:
-    desc: Full code gate - lint, types, dead code, tests with coverage >= 97%
+    desc: Full code gate - lint, types, dead code, insecure code, tests with coverage >= 97%
     cmds:
       - task: check:linter
       - task: check:types
       - task: check:deadcode
+      - task: check:sast
       - task: test:coverage
 
   check:all:
-    desc: Everything CI runs - quality, architecture, stubs, manifests
+    desc: The gate before a commit - quality, architecture, manifests, docs (CI adds proto:check and the trivy scans)
     cmds:
       - task: check:quality
       - task: check:architecture

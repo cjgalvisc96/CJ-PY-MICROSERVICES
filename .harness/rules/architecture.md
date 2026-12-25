@@ -52,28 +52,7 @@ presentation | infrastructure  →  application  →  domain
 - Delivery is at-least-once: every handler is idempotent. A failed step after a side effect has a
   compensating event.
 
-## Telemetry
-
-- The transaction id (`x-transaction-id` → baggage `transaction.id`) is a span attribute and a log
-  field. It is **never** a metric label; neither is any other id.
-- The golden-signal instruments in `shopkit/observability/metrics.py` are the complete metric set.
-  Attribute values must be enumerable at build time. No new metric without an SLO, alert or panel
-  that consumes it.
-- `SERVER_FAULT_CODES` (`shopkit/rpc/errors.py`) defines which gRPC statuses burn the error
-  budget. It must stay mirrored in the status-code regex in
-  `infra/k8s/observability/rules/slo.yaml`; change both in one commit.
-- Services do not instrument themselves: the interceptors and consumer in `shopkit` do it.
-
-## Delivery
-
-- Pull-based only. Never `kubectl apply/edit/scale` in `shop-dev` / `shop-prod`: change the
-  manifests in Git, Argo CD syncs (and self-heals drift).
-- Image tags are immutable (ECR enforces it). A new build is a new tag; prod receives only tags
-  that ran in dev (`task promote`).
-- Environment differences live only in `infra/k8s/apps/overlays/<env>`.
-- Cloud resources are Terraform (`infra/terraform`); cluster state is Kustomize/Helm via Argo CD.
-
 ## Design discipline
 
 A new service, port, event or abstraction needs a present consumer. The principles are in
-`coding-style.md`.
+`coding-style.md`; telemetry and delivery rules are in `operations.md`.

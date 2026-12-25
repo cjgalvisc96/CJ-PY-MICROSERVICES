@@ -1,0 +1,29 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:best-practices"],
+  "minimumReleaseAge": "7 days",
+  "lockFileMaintenance": { "enabled": true },
+  "argocd": { "managerFilePatterns": ["/^infra/k8s/gitops/.+\\.yaml$/"] },
+  "packageRules": [
+    {
+      "description": "One pull request for everything that is not a major version",
+      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
+      "groupName": "non-major dependencies"
+    },
+    {
+      "description": "The shop's own images: task release and task promote move their tags",
+      "matchPackageNames": ["shop/**", "000000000000.dkr.ecr.us-east-1.amazonaws.com/**"],
+      "enabled": false
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Versions marked with a renovate comment on the line above",
+      "managerFilePatterns": ["/^Taskfile\\.yml$/", "/^infra/ci/Dockerfile$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: registryUrl=(?<registryUrl>\\S+))?(?: extractVersion=(?<extractVersion>\\S+))?\\s+(?:ARG )?\\w+(?:: |=)\"?(?<currentValue>[^\"\\s]+)"
+      ]
+    }
+  ]
+}

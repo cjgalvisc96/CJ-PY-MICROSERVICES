@@ -19,6 +19,10 @@ PENDING = orders_pb2.ORDER_STATUS_PENDING
 CONFIRMED = orders_pb2.ORDER_STATUS_CONFIRMED
 REJECTED = orders_pb2.ORDER_STATUS_REJECTED
 
+# Test cards: the payments service declines every token that starts with "tok_declined".
+ACCEPTED_CARD = "tok_visa"
+DECLINED_CARD = "tok_declined_insufficient_funds"
+
 
 class JourneyError(AssertionError):
     pass
@@ -106,7 +110,7 @@ async def checkout(
         request=orders_pb2.PlaceOrderRequest(
             customer_id="cuj-prober",
             currency="USD",
-            payment_token="tok_visa",
+            payment_token=ACCEPTED_CARD,
             lines=[orders_pb2.OrderLine(sku=sku, quantity=1, unit_price_cents=1250)],
         ),
         expected_status=CONFIRMED,
@@ -124,7 +128,7 @@ async def declined_payment(
         request=orders_pb2.PlaceOrderRequest(
             customer_id="cuj-prober",
             currency="USD",
-            payment_token="tok_declined_insufficient_funds",
+            payment_token=DECLINED_CARD,
             lines=[orders_pb2.OrderLine(sku=sku, quantity=1, unit_price_cents=1250)],
         ),
         expected_status=REJECTED,

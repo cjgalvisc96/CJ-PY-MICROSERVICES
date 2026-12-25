@@ -40,6 +40,8 @@ installed together in editable mode.
 | format and lint | ruff |
 | types | pyright (standard mode, whole workspace) |
 | no dead code | vulture |
+| no insecure Python code | bandit |
+| no known vulnerabilities, committed secrets or misconfiguration | trivy: `task check:security`, `task check:image` |
 | layers point inwards; services do not import each other; domain has no frameworks; application has no gRPC/boto3 | import-linter (seven contracts) and `tests/architecture` |
 | ≥ 97 % coverage | pytest-cov |
 | generated stubs match `proto/` | `task proto:check` |
@@ -59,6 +61,15 @@ installed together in editable mode.
   an interpolated sentence. Trace and transaction ids are added automatically.
 - **No secrets in code or images**; configuration comes from the environment
   ([Configuration](../reference/configuration.md)).
+
+## Dependencies
+
+`uv.lock` pins every package, and CI refuses a lock that does not match `pyproject.toml`. Image,
+chart and tool versions are pinned where they are used. `renovate.json` proposes the updates, once
+the [Renovate](https://docs.renovatebot.com/) app is enabled for the repository.
+
+A trivy finding is fixed by upgrading. One that has to stay is accepted in `.trivyignore.yaml`,
+limited to its file and with the reason.
 
 ## Adding a service
 

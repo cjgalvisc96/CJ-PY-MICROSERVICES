@@ -8,7 +8,7 @@ description: >-
 # Skill: Add a Service
 
 A service is a bounded context with its own data and its own deployment. Add one only when a
-capability needs to be owned, scaled or released separately (Architect's call) — otherwise use
+capability needs to be owned, scaled or released separately (ask the `architect` agent if in doubt) — otherwise use
 `add-use-case`. Copy the shape of `services/payments` (event-driven worker) or `services/orders`
 (gRPC API + consumer). `<svc>` below is the new name.
 
@@ -75,7 +75,8 @@ capability needs to be owned, scaled or released separately (Architect's call) �
 ## Verify
 
 ```bash
-task check:all            # quality + architecture + manifests
+task check:all            # quality + architecture + manifests + docs
+task check:image          # the new image has no known vulnerabilities
 task release              # ships through Gitea -> Argo CD
 task status               # shop-dev Synced / Healthy, pod Running
 task test:cuj ENV=dev

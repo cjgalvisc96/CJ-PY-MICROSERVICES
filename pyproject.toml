@@ -33,6 +33,7 @@ dev = [
     "pyright>=1.1.390",
     "import-linter>=2.1",
     "vulture>=2.14",
+    "bandit>=1.9",
     "grpcio-tools>=1.76",
 ]
 docs = [
@@ -136,6 +137,9 @@ name = "Shared kernel does not import services"
 type = "forbidden"
 source_modules = ["shopkit"]
 forbidden_modules = ["orders", "inventory", "payments"]
+
+[tool.bandit]
+exclude_dirs = ["tests"]
 
 [tool.vulture]
 paths = ["libs/shopkit/src", "services", "tools"]

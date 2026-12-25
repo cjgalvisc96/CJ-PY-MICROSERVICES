@@ -72,3 +72,6 @@ An id is `order-<uuid>` or `payment-<uuid>`, so a log line, a DynamoDB key or an
 it identifies, and one aggregate's id is never accepted as another's. **Cost:** bare-UUID ids
 stored before this change are refused, and events in flight that carry them end in the DLQ:
 drain the queues and recreate or migrate the `orders` and `payments` tables when deploying it.
+
+New ids use UUID version 7, which grows with time, so ids sort in the order they were created. Ids
+that carry a version 4 UUID stay valid.

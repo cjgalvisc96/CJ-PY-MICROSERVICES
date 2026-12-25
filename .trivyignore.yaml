@@ -1,0 +1,14 @@
+# Findings of `task check:security` accepted on purpose. Each one is limited to a file and says why.
+misconfigurations:
+  - id: DS-0002
+    paths: [infra/ci/Dockerfile]
+    statement: The CI toolbox drives the host's Docker daemon through its socket, which needs root.
+  - id: AWS-0039
+    paths: [infra/terraform/modules/eks-cluster/main.tf]
+    statement: Lab cluster on floci, whose secrets are plain-text fixtures. See docs/delivery.md, "From lab to real AWS".
+  - id: AWS-0040
+    paths: [infra/terraform/modules/eks-cluster/main.tf]
+    statement: The lab cluster is a container on this machine; its API is reached from the host.
+  - id: AWS-0041
+    paths: [infra/terraform/modules/eks-cluster/main.tf]
+    statement: Same as AWS-0040. On real AWS, restrict the endpoint first.

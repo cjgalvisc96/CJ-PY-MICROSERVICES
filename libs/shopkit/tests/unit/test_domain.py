@@ -41,6 +41,22 @@ def test_generated_ids_are_unique_prefixed_and_round_trip():
     assert EntityId.generate().value.startswith("entity-")
 
 
+def test_generated_ids_sort_in_creation_order():
+    ids = [ThingId.generate().value for _ in range(100)]
+    assert ids == sorted(ids)
+
+
+class ThingPartId(EntityId):
+    prefix = "thing-part"
+
+
+def test_a_prefix_may_contain_dashes():
+    part = ThingPartId.generate()
+    assert ThingPartId(str(part)) == part
+    with pytest.raises(DomainValidationError):
+        ThingId(str(part))
+
+
 @pytest.mark.parametrize(
     "raw",
     [

@@ -11,7 +11,8 @@ from shopkit.domain.exceptions import DomainValidationError
 if TYPE_CHECKING:
     from shopkit.domain.events import DomainEvent
 
-DECLINED_TOKEN_PREFIX = "tok_declined"  # test tokens the card vault always refuses
+# Test tokens the card vault always refuses; a prefix, not a credential.
+DECLINED_TOKEN_PREFIX = "tok_declined"  # nosec B105
 
 
 class PaymentId(EntityId):

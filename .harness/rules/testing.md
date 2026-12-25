@@ -28,7 +28,8 @@ Each package has its own `tests/`:
   `test_presentation.py`, against the in-memory fakes in `tests/support/fakes.py`.
 - **Integration** (`tests/integration/`) — adapters against stubbed SDK clients or in-process
   gRPC, container wiring, and the journeys. Still hermetic.
-- **Architecture** (`tests/architecture/` at the repo root) — service boundaries.
+- **Architecture** (`tests/architecture/` at the repo root) — service boundaries, and the harness:
+  every task, link and skill the documents name must exist.
 
 ## What to test where
 

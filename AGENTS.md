@@ -22,9 +22,10 @@ pull-based: Git (Gitea) is the deploy API, Argo CD does the deploying.
 
 ```bash
 task env:create          # uv sync
-task check:all           # everything CI runs: quality + architecture + manifests
-task check:quality       # ruff, pyright, vulture, tests with coverage >= 97%
+task check:all           # before finishing any change: quality + architecture + manifests + docs
+task check:quality       # ruff, pyright, vulture, bandit, tests with coverage >= 97%
 task check:architecture  # import-linter contracts + tests/architecture
+task check:security      # trivy: dependencies, secrets, misconfiguration (check:image: the images)
 task test:unit -- -k name  # also test:integration, test:all
 task proto:gen           # after editing proto/
 task up | down | status  # the local lab (floci EKS + Argo CD + platform)
@@ -38,12 +39,14 @@ task promote             # dev's exact tags -> prod, behind the CUJ gate
 All guidance for agents lives in [`.harness/`](.harness/README.md) and applies to any model or
 tool; `CLAUDE.md` and `.claude/` only link to it.
 
-- [`.harness/README.md`](.harness/README.md) — the roles (lead, developer, architect, tester,
-  devops, sre) and how they work together
+- [`.harness/README.md`](.harness/README.md) — what is in the harness and what enforces each rule
 - Rules (always apply): [`architecture`](.harness/rules/architecture.md),
-  [`coding style`](.harness/rules/coding-style.md), [`testing`](.harness/rules/testing.md)
+  [`coding style`](.harness/rules/coding-style.md), [`testing`](.harness/rules/testing.md),
+  [`operations`](.harness/rules/operations.md)
 - Procedures: [`add a use case`](.harness/skills/add-use-case/SKILL.md),
   [`add a service`](.harness/skills/add-service/SKILL.md)
+- Specialists: [`architect`](.harness/agents/architect.md) reviews structural changes,
+  [`tester`](.harness/agents/tester.md) finds and writes missing tests
 - Before finishing any change: `task check:all`
   ([`quality gate`](.harness/commands/quality-gate.md))
 

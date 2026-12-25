@@ -59,9 +59,10 @@ payloads) and a small kernel library — never code or data.
 | **User journeys** | CUJs as code: a prober feeding an SLO, and a release gate |
 | **Infrastructure** | Terraform → floci: EKS, ECR, EventBridge, SQS, DynamoDB |
 | **Delivery** | Gitea Actions builds and commits an image tag; Argo CD pulls it. Kustomize overlays `dev` / `prod` |
+| **Security** | bandit on the code; trivy on dependencies, secrets, manifests and images; Renovate for updates |
 | **Access** | single sign-on (Dex) for Argo CD, Grafana and Gitea |
 | **Docs** | a MkDocs site, built in CI and published in the cluster |
-| **AI agents** | vendor-neutral rules, skills and roles in `.harness/` (entry point: `AGENTS.md`) |
+| **AI agents** | vendor-neutral rules, skills and agents in `.harness/` (entry point: `AGENTS.md`) |
 
 ## Quick start
 
@@ -142,14 +143,15 @@ infra/k8s/observability/  SLO rules, alerts, dashboards
 docs/                   the MkDocs site
 .gitea/workflows/       CI/CD, promotion, docs
 tests/architecture/     service boundaries, checked for whatever services exist
-.harness/               rules, skills and roles for AI coding agents (AGENTS.md is the entry point)
+.harness/               rules, skills, agents and hooks for AI coding tools (AGENTS.md is the entry point)
 ```
 
 ## Everyday commands
 
 | | |
 |---|---|
-| `task check:all` | lint, types, dead code, tests + coverage, architecture, manifests, docs |
+| `task check:all` | lint, types, dead code, insecure code, tests + coverage, architecture, manifests, docs |
+| `task check:security` · `task check:image` | scan dependencies, secrets and manifests · the service images |
 | `task test:unit -- -k name` · `test:integration` · `test:all` | tests (no Docker, no network) |
 | `task release` · `task promote` | ship to dev · promote to prod |
 | `task test:cuj ENV=prod` | run the journeys in an environment |

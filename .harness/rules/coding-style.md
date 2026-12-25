@@ -1,7 +1,8 @@
 # Rule: Coding Style
 
-Enforced by `task check:linter` (ruff), `task check:types` (pyright) and `task check:deadcode`
-(vulture). `task fix:linter` auto-fixes what it can. Do not relax their configuration to pass.
+Enforced by `task check:linter` (ruff), `task check:types` (pyright), `task check:deadcode`
+(vulture) and `task check:sast` (bandit). `task fix:linter` auto-fixes what it can. Do not relax
+their configuration to pass.
 
 ## Python
 

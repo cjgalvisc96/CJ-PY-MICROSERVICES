@@ -20,8 +20,25 @@ env:
   GIT_COMMITTER_EMAIL: actions@shop.local
 
 jobs:
-  ci-cd:
+  # Every gate is its own job, so one failure never hides another. Each one runs the same Taskfile
+  # target you run locally.
+  gate:
+    name: ${{ matrix.gate }}
     runs-on: lab
+    strategy:
+      fail-fast: false
+      matrix:
+        gate:
+          - check:linter
+          - check:types
+          - check:deadcode
+          - check:sast
+          - check:architecture
+          - check:security
+          - check:image
+          - check:kustomize
+          - proto:check
+          - test:coverage
     steps:
       # Plain git instead of actions/checkout: no Node.js and no github.com round-trip needed.
       - name: Checkout
@@ -31,20 +48,22 @@ jobs:
           git fetch -q origin "${{ github.sha }}"
           git checkout -q FETCH_HEAD
 
+      # --locked: fail when uv.lock does not match pyproject.toml, instead of updating it.
       - name: Install dependencies
-        run: task env:create
+        run: uv sync --locked
 
-      - name: Lint, types, dead code, tests + coverage (>= 97%)
-        run: task check:quality
+      - run: task ${{ matrix.gate }}
 
-      - name: Architecture contracts (import-linter)
-        run: task check:architecture
-
-      - name: Generated stubs are up to date
-        run: task proto:check
-
-      - name: Kubernetes manifests render
-        run: task check:kustomize
+  release:
+    needs: gate
+    runs-on: lab
+    steps:
+      - name: Checkout
+        run: |
+          git init -q .
+          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
+          git fetch -q origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
 
       - name: Build, push to ECR, pin dev (Argo CD deploys)
         run: |

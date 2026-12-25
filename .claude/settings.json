@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(task check:all)",
+      "Bash(task check:quality)",
+      "Bash(task check:linter)",
+      "Bash(task check:types)",
+      "Bash(task check:deadcode)",
+      "Bash(task check:sast)",
+      "Bash(task check:architecture)",
+      "Bash(task check:security)",
+      "Bash(task check:manifests)",
+      "Bash(task check:kustomize)",
+      "Bash(task fix:linter)",
+      "Bash(task test:unit)",
+      "Bash(task test:integration)",
+      "Bash(task test:coverage)",
+      "Bash(task test:all)",
+      "Bash(task docs:build)"
+    ],
+    "deny": [
+      "Read(./.env)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.harness/hooks/lint_edit.py\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

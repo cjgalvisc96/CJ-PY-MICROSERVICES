@@ -27,6 +27,9 @@ jobs:
           git fetch -q origin "${{ github.sha }}"
           git checkout -q FETCH_HEAD
 
+      - name: The tasks and files the documents name exist
+        run: task check:architecture
+
       - name: Build (strict - broken links fail), push, pin (Argo CD publishes)
         run: |
           export FLOCI_PORT="$(docker port shop-floci 4566/tcp | head -1 | sed 's/.*://')"

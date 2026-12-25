@@ -15,7 +15,8 @@ Adds behaviour to an **existing** service. `services/orders` is the reference:
 
 - **Command or query?** A command mutates state and usually publishes events; a query only reads.
 - **How is it triggered?** A gRPC call (someone needs the answer now) or an integration event
-  (a reaction). A change to `proto/` or to an event's shape goes through the Architect first.
+  (a reaction). A change to `proto/` or to an event's shape is
+  additive only; have the `architect` agent review it.
 
 ## Steps
 
@@ -64,7 +65,7 @@ Register a `providers.Factory` (`<verb>_<noun>_command` / `_query`) in `containe
   implement the method in `presentation/grpc_api.py` (translate → `execute` → translate).
 - **Event**: add `"<EventType>": handler` in `presentation/event_handlers.py`. If the queue does
   not receive that type yet, add it to the subscription's `detail_types` in
-  `infra/terraform/modules/environment/main.tf` (DevOps).
+  `infra/terraform/modules/environment/main.tf`.
 - A new published event needs no infrastructure until someone subscribes.
 
 ### 6. Tests
@@ -77,13 +78,13 @@ Register a `providers.Factory` (`<verb>_<noun>_command` / `_query`) in `containe
 ### 7. Signals
 
 Nothing to add: the interceptor and the consumer already measure the new RPC or event type
-(`rpc_method` / `event_type` are bounded labels). If it deserves its own objective, ask the SRE
-for an SLO — do not add a metric.
+(`rpc_method` / `event_type` are bounded labels). If it deserves its own objective, add an
+SLO (`.harness/rules/operations.md`) — do not add a metric.
 
 ## Verify
 
 ```bash
-task check:quality        # lint, types, dead code, coverage >= 97%
+task check:quality        # lint, types, dead code, insecure code, coverage >= 97%
 task check:architecture   # layers and service independence intact
 task proto:check          # stubs match proto/ (if a .proto changed)
 ```

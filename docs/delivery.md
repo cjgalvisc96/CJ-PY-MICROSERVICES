@@ -58,10 +58,11 @@ would drop the `floci` component and use EKS Pod Identity; nothing else changes.
 
 `.gitea/workflows/ci-cd.yml` runs on every push to `main`:
 
-1. lint, types, dead code, tests with coverage ≥ 97 %
-2. architecture contracts, generated stubs up to date, manifests render
-3. build one image per deployable, tagged with the commit SHA; push to ECR (tags are immutable)
-4. `kustomize edit set image` in `overlays/dev`, commit `deploy: <sha> to dev [skip ci]`, push
+1. one job per gate, so one failure never hides another: lint, types, dead code, insecure code,
+   architecture, tests with coverage ≥ 97 %, generated stubs up to date, manifests render, and
+   trivy on the dependencies, the files and every service image
+2. if all of them pass, build one image per deployable, tagged with the commit SHA; push to ECR (tags are immutable)
+3. `kustomize edit set image` in `overlays/dev`, commit `deploy: <sha> to dev [skip ci]`, push
 
 Each step is a `task`, so the pipeline and your shell run the same thing: `task release` is the
 pipeline's last two steps. Start the runner with `task ci:runner`.
@@ -112,5 +113,6 @@ would change.
 | static test credentials (`components/floci`) | EKS Pod Identity / IRSA per ServiceAccount |
 | plain-text secrets in Git | External Secrets + AWS Secrets Manager, or SOPS |
 | Gitea + Dex in the cluster | your Git host and identity provider |
+| public EKS API endpoint, Kubernetes secrets not encrypted with KMS (accepted in `.trivyignore.yaml`) | private endpoint or an allow-list of CIDRs, `encryption_config` with a KMS key |
 | one node, both environments | one cluster (or account) per environment |
 | single-binary Loki / Tempo / Pyroscope on local disk | object storage, or the managed equivalents |
